@@ -1,0 +1,36 @@
+:root {
+  --heritage-maroon: #7a1f2b;
+  --heritage-gold: #d9a21b;
+  --deep-brown: #3b2a20;
+  --cream-bg: #faf5ec;
+  --card-white: #ffffff;
+  --body-text: #4a4a4a;
+  --border-gray: #e0e0e0;
+}
+
+body {
+  background-color: var(--cream-bg);
+  color: var(--body-text);
+  font-family: "Inter", "Noto Sans Kannada", Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-x: hidden;
+}
+
+.heritage-navbar {
+  background-color: var(--heritage-maroon);
+}
+
+.heritage-card {
+  background-color: var(--card-white);
+  border: 1px solid var(--border-gray);
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.heritage-heading {
+  color: var(--deep-brown);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+}

@@ -1,0 +1,39 @@
+"""Flask application entry point for Karnataka Heritage Portal."""
+
+import os
+
+from flask import Flask
+from flask_bcrypt import Bcrypt
+from flask_cors import CORS
+from flask_jwt_extended import JWTManager
+from flask_sqlalchemy import SQLAlchemy
+
+from config import Config
+from routes.health import health_bp
+
+db = SQLAlchemy()
+jwt = JWTManager()
+bcrypt = Bcrypt()
+
+
+def create_app(config_class=Config):
+    """Create and configure the Flask application."""
+    app = Flask(__name__)
+    app.config.from_object(config_class)
+
+    os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+
+    CORS(app, resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGIN"]}})
+    db.init_app(app)
+    jwt.init_app(app)
+    bcrypt.init_app(app)
+
+    app.register_blueprint(health_bp)
+
+    return app
+
+
+app = create_app()
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000, debug=True)

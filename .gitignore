@@ -1,0 +1,28 @@
+# Environment variables
+.env
+backend/.env
+frontend/.env
+
+# Python virtual environments & cache
+venv/
+.venv/
+backend/venv/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Node / Vite
+node_modules/
+frontend/node_modules/
+dist/
+frontend/dist/
+
+# User uploads
+uploads/
+backend/uploads/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
