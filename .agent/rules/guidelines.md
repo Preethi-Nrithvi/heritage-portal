@@ -129,6 +129,8 @@ Secondary Button
 
 ## Code Rules
 
+Scope is Stage 1 only. Do not build Stage 2 or 3 features unless I ask.
+
 ### Do
 * Work on ONE task at a time from docs/TASKS.md
 * Show a plan before writing code

@@ -29,13 +29,12 @@
 | 3 | User roles and permissions | — |
 | 4 | Phase 0: Preparation (before coding) | P1–P6 |
 | 5 | Stage 1: Basic functional (MVP) | 1–10 |
-| 6 | Stage 2: Added features | 11–24 |
-| 7 | Stage 3: Polish and stretch | 25–32 |
-| 8 | Final phase: testing, data, survey, report, demo | F1–F8 |
-| 9 | Reference: database tables | — |
-| 10 | Reference: API endpoints and folder structure | — |
-| 11 | Reference: team split and timeline template | — |
-| 12 | Checklists: security, testing, deliverables, risks | — |
+| 6 | Final phase: testing, data, survey, report, demo | F1–F8 |
+| 7 | Out of scope (only if time allows): Stage 2 & Stage 3 | 11–32 |
+| 8 | Reference: database tables | — |
+| 9 | Reference: API endpoints and folder structure | — |
+| 10 | Reference: team split and timeline template | — |
+| 11 | Checklists: security, testing, deliverables, risks | — |
 
 ---
 
@@ -110,9 +109,9 @@
 
 **What to do**
 
-- Choose 10–15 Karnataka heritage sites to seed (mix of famous and lesser-known, from several districts, e.g. Hampi, Badami, Belur, Halebidu, Mysuru Palace, Shravanabelagola, Pattadakal, Aihole, Gol Gumbaz, Bidar Fort, plus a few local ones).
+- Choose 5–8 Karnataka heritage sites to seed (mix of famous and lesser-known, from several districts, e.g. Hampi, Badami, Belur, Halebidu, Mysuru Palace, Shravanabelagola, Pattadakal, Aihole).
 - For each site collect: name in English and Kannada, district, category, latitude and longitude, 150–300 words of history, era or year, 2–3 photos, and visitor info (timings, fee, how to reach).
-- Collect 6–10 festivals with dates, 6–8 dishes, 6–8 culture entries (dances, crafts, clothing), 2 itineraries, 30–40 common Kannada phrases, and 15–20 quiz questions.
+- Collect 4–5 festivals with dates.
 - Record the source for every fact and photo. Use your own photos, public-domain or openly licensed images (Wikimedia Commons), or content from custodians with written permission.
 - Keep everything in a spreadsheet with one tab per content type so it can be imported later.
 
@@ -301,7 +300,130 @@ A contributor can submit a site with a photo. An admin approves it. It shows up 
 
 ---
 
-## Stage 2: Added features
+## Final phase: testing, data, survey, report and demo
+
+Start seeding data during Stage 1, and start the report from the first week. Do not leave these to the last days.
+
+### F1. Seed real data
+
+**Must** | Effort: M | Owner: P, all
+
+**What to do**
+
+- Enter the content from P5: 5–8 sites with photos and 4–5 festivals.
+- Check Kannada text, spelling, coordinates (open each in Google Maps) and image credits.
+- Create demo accounts for each role (visitor, contributor, admin) and note the credentials for the demo.
+
+**Done when:** The portal looks complete and trustworthy with real content, with no lorem ipsum anywhere.
+
+---
+
+### F2. Testing
+
+**Must** | Effort: L | Owner: All
+
+**What to do**
+
+- Run the test checklist in Section 12: functional, form validation, role access, search/filter, map, upload limits, language toggle, mobile, and browser tests (Chrome, Firefox, Edge, Android Chrome).
+- Write at least 30 test cases in a table (ID, feature, steps, expected result, actual result, pass/fail).
+- Test APIs with Postman and keep the collection. Optionally add a few pytest unit tests for the login and approval logic.
+- Test with bad input: empty forms, very long text, wrong file types, SQL-like text, Kannada text.
+- Log bugs, fix them, and retest.
+
+**Done when:** All Must and High test cases pass, and there are no known crashes.
+
+---
+
+### F3. Security and performance review
+
+**Must** | Effort: M | Owner: R
+
+**What to do**
+
+- Go through the security checklist in Section 12 (hashed passwords, parameterised queries, role checks on every API, upload validation, CORS, secrets).
+- Check page load time, image sizes and database indexes.
+
+**Done when:** Checklist items are all ticked, and typical pages load in 3 seconds or less.
+
+---
+
+### F4. Community feedback round
+
+**Must** | Effort: M | Owner: P, all
+
+**What to do**
+
+- Let 10–15 real users from the community try the portal for 10 minutes each (residents, a teacher, a student, a custodian).
+- Give them a short feedback form: ease of use, clarity, language, missing features, would you use it, would you contribute.
+- Fix the top 3–5 issues and record what you changed because of the feedback. Include before/after screenshots.
+
+**Done when:** You have a feedback summary with charts and a list of improvements made.
+
+---
+
+### F5. Documentation
+
+**Must** | Effort: M | Owner: All
+
+**What to do**
+
+- README: what it is, features, tech stack, setup steps, how to run, default admin login, environment variables.
+- User manual with screenshots for visitors, contributors and admin.
+- Technical notes: architecture diagram, ER diagram, API list, folder structure.
+- Comment key code and keep function names clear.
+
+**Done when:** A new person can set up and run the project by following only the README.
+
+---
+
+### F6. Project report
+
+**Must** | Effort: L | Owner: All (P leads)
+
+**What to do**
+
+- Include: cover page, certificate, declaration, acknowledgement, abstract, introduction, problem statement, objectives, literature or existing-system study, community survey and results, requirements, system design (architecture, ER diagram, use case, data flow, sequence diagrams), implementation with screenshots, testing results, feedback and impact, conclusion, future scope, references.
+- Add the social impact section: how the portal helps the community, heritage custodians, teachers, students and tourists.
+- Add photos of fieldwork and community interaction, and permission letters if you have them.
+- Check plagiarism and follow your department's report template and page limits.
+
+**Done when:** A complete report is reviewed by all three members and checked against the department format.
+
+---
+
+### F7. Demo preparation
+
+**Must** | Effort: M | Owner: All
+
+**What to do**
+
+- Write a 7–10 minute demo script: problem, survey findings, live walk-through (visitor browsing, contributor submitting, admin approving, map, Kannada switch, events, culture and food), impact, future scope.
+- Prepare a backup: recorded screen video, screenshots, and the project running locally without internet (use cached map or a hotspot).
+- Make 8–12 slides (title, problem, objectives, survey, architecture, features, screenshots, testing, feedback and impact, future scope, team roles).
+- Rehearse twice. Decide who speaks on which part so everyone presents.
+
+**Done when:** You can run a smooth demo in the time limit, even if the internet fails.
+
+---
+
+### F8. Final submission package and deployment
+
+**High** | Effort: S | Owner: All
+
+**What to do**
+
+- Freeze the code, tag a release in Git and export a final PostgreSQL database dump (pg_dump) with sample data.
+- Prepare a zip: source code, report PDF, presentation, user manual, database file, screenshots, demo video.
+- Optional: deploy on a free host and add the live link to the report.
+- Keep the uploads folder with the seed images.
+
+**Done when:** The submission folder is complete and tested on a clean computer.
+
+---
+
+## Out of scope (only if time allows)
+
+### Stage 2: Added features
 
 **Goal:** Make the portal useful, credible and community-friendly, and complete the remaining modules.
 
@@ -517,7 +639,7 @@ A Kannada-speaking resident on a phone can browse sites, culture, dishes and fes
 
 ---
 
-## Stage 3: Polish and stretch
+### Stage 3: Polish and stretch
 
 **Goal:** Extras that add wow factor. Take these only if Stage 1 and 2 are stable and tested.
 
@@ -629,127 +751,6 @@ A Kannada-speaking resident on a phone can browse sites, culture, dishes and fes
 - Alternatively build a swipe gallery with captions. Credit the photographer.
 
 **Done when:** A 360 viewer loads on a phone and can be dragged to look around.
-
----
-
-## Final phase: testing, data, survey, report and demo
-
-Start seeding data during Stage 1, and start the report from the first week. Do not leave these to the last days.
-
-### F1. Seed real data
-
-**Must** | Effort: M | Owner: P, all
-
-**What to do**
-
-- Enter the content from P5: 10–15 sites with photos, 6–10 festivals, 6–8 dishes, 6–8 culture entries, 2+ itineraries, phrases and quiz questions.
-- Check Kannada text, spelling, coordinates (open each in Google Maps) and image credits.
-- Create demo accounts for each role (visitor, contributor, admin) and note the credentials for the demo.
-
-**Done when:** The portal looks complete and trustworthy with real content, with no lorem ipsum anywhere.
-
----
-
-### F2. Testing
-
-**Must** | Effort: L | Owner: All
-
-**What to do**
-
-- Run the test checklist in Section 12: functional, form validation, role access, search/filter, map, upload limits, language toggle, mobile, and browser tests (Chrome, Firefox, Edge, Android Chrome).
-- Write at least 30 test cases in a table (ID, feature, steps, expected result, actual result, pass/fail).
-- Test APIs with Postman and keep the collection. Optionally add a few pytest unit tests for the login and approval logic.
-- Test with bad input: empty forms, very long text, wrong file types, SQL-like text, Kannada text.
-- Log bugs, fix them, and retest.
-
-**Done when:** All Must and High test cases pass, and there are no known crashes.
-
----
-
-### F3. Security and performance review
-
-**Must** | Effort: M | Owner: R
-
-**What to do**
-
-- Go through the security checklist in Section 12 (hashed passwords, parameterised queries, role checks on every API, upload validation, CORS, secrets).
-- Check page load time, image sizes and database indexes.
-
-**Done when:** Checklist items are all ticked, and typical pages load in 3 seconds or less.
-
----
-
-### F4. Community feedback round
-
-**Must** | Effort: M | Owner: P, all
-
-**What to do**
-
-- Let 10–15 real users from the community try the portal for 10 minutes each (residents, a teacher, a student, a custodian).
-- Give them a short feedback form: ease of use, clarity, language, missing features, would you use it, would you contribute.
-- Fix the top 3–5 issues and record what you changed because of the feedback. Include before/after screenshots.
-
-**Done when:** You have a feedback summary with charts and a list of improvements made.
-
----
-
-### F5. Documentation
-
-**Must** | Effort: M | Owner: All
-
-**What to do**
-
-- README: what it is, features, tech stack, setup steps, how to run, default admin login, environment variables.
-- User manual with screenshots for visitors, contributors and admin.
-- Technical notes: architecture diagram, ER diagram, API list, folder structure.
-- Comment key code and keep function names clear.
-
-**Done when:** A new person can set up and run the project by following only the README.
-
----
-
-### F6. Project report
-
-**Must** | Effort: L | Owner: All (P leads)
-
-**What to do**
-
-- Include: cover page, certificate, declaration, acknowledgement, abstract, introduction, problem statement, objectives, literature or existing-system study, community survey and results, requirements, system design (architecture, ER diagram, use case, data flow, sequence diagrams), implementation with screenshots, testing results, feedback and impact, conclusion, future scope, references.
-- Add the social impact section: how the portal helps the community, heritage custodians, teachers, students and tourists.
-- Add photos of fieldwork and community interaction, and permission letters if you have them.
-- Check plagiarism and follow your department's report template and page limits.
-
-**Done when:** A complete report is reviewed by all three members and checked against the department format.
-
----
-
-### F7. Demo preparation
-
-**Must** | Effort: M | Owner: All
-
-**What to do**
-
-- Write a 7–10 minute demo script: problem, survey findings, live walk-through (visitor browsing, contributor submitting, admin approving, map, Kannada switch, events, culture and food), impact, future scope.
-- Prepare a backup: recorded screen video, screenshots, and the project running locally without internet (use cached map or a hotspot).
-- Make 8–12 slides (title, problem, objectives, survey, architecture, features, screenshots, testing, feedback and impact, future scope, team roles).
-- Rehearse twice. Decide who speaks on which part so everyone presents.
-
-**Done when:** You can run a smooth demo in the time limit, even if the internet fails.
-
----
-
-### F8. Final submission package and deployment
-
-**High** | Effort: S | Owner: All
-
-**What to do**
-
-- Freeze the code, tag a release in Git and export a final PostgreSQL database dump (pg_dump) with sample data.
-- Prepare a zip: source code, report PDF, presentation, user manual, database file, screenshots, demo video.
-- Optional: deploy on a free host and add the live link to the report.
-- Keep the uploads folder with the seed images.
-
-**Done when:** The submission folder is complete and tested on a clean computer.
 
 ---
 

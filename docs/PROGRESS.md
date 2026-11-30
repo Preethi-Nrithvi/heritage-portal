@@ -33,7 +33,22 @@
 
 ---
 
-## Stage 2: Added features
+## Final phase: testing, data, survey, report and demo
+
+- [ ] **F1.** Seed real data
+- [ ] **F2.** Testing
+- [ ] **F3.** Security and performance review
+- [ ] **F4.** Community feedback round
+- [ ] **F5.** Documentation
+- [ ] **F6.** Project report
+- [ ] **F7.** Demo preparation
+- [ ] **F8.** Final submission package and deployment
+
+---
+
+## Out of scope (only if time allows)
+
+### Stage 2: Added features
 
 - [ ] **11.** Kannada and English language toggle
 - [ ] **12.** Metadata, credits and consent on uploads
@@ -52,9 +67,7 @@
 
 **Stage 2 checkpoint:** [ ] Kannada-speaking user on a phone can browse sites, culture, dishes, festivals, read visitor info, and contribute. All modules except Translator are live.
 
----
-
-## Stage 3: Polish and stretch
+### Stage 3: Polish and stretch
 
 - [ ] **25.** Kannada Translator module
 - [ ] **26.** QR code per site
@@ -64,16 +77,3 @@
 - [ ] **30.** Event and festival reminders
 - [ ] **31.** Video and audio support
 - [ ] **32.** Virtual gallery or 360 view for one or two sites
-
----
-
-## Final phase: testing, data, survey, report and demo
-
-- [ ] **F1.** Seed real data
-- [ ] **F2.** Testing
-- [ ] **F3.** Security and performance review
-- [ ] **F4.** Community feedback round
-- [ ] **F5.** Documentation
-- [ ] **F6.** Project report
-- [ ] **F7.** Demo preparation
-- [ ] **F8.** Final submission package and deployment

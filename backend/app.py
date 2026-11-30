@@ -9,7 +9,10 @@ from flask_jwt_extended import JWTManager
 from flask_sqlalchemy import SQLAlchemy
 
 from config import Config
+from routes.feedback import feedback_bp
 from routes.health import health_bp
+from routes.phrases import phrases_bp
+from routes.quiz import quiz_bp
 
 db = SQLAlchemy()
 jwt = JWTManager()
@@ -29,6 +32,9 @@ def create_app(config_class=Config):
     bcrypt.init_app(app)
 
     app.register_blueprint(health_bp)
+    app.register_blueprint(feedback_bp)
+    app.register_blueprint(quiz_bp)
+    app.register_blueprint(phrases_bp)
 
     return app
 
