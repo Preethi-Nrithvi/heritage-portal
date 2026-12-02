@@ -1,6 +1,6 @@
 # Karnataka Heritage Portal — Progress Tracker
 
-> Updated: 2026-12-02 (Task 3: registration, login and roles completed)
+> Updated: 2026-12-02 (Task 4: heritage site profiles completed)
 > Source of truth for task status. Update after completing each task.
 
 ---
@@ -19,9 +19,9 @@
 ## Stage 1: Basic functional (MVP)
 
 - [x] **1.** Project setup
-- [ ] **2.** Database design and creation
+- [x] **2.** Database design and creation
 - [x] **3.** Registration, login and roles
-- [ ] **4.** Heritage site profiles (Heritage Explorer core)
+- [x] **4.** Heritage site profiles (Heritage Explorer core)
 - [ ] **5.** Photo upload for sites
 - [ ] **6.** Admin approval queue
 - [ ] **7.** Basic search and filters

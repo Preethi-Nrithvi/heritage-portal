@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 
 const NAV_LINKS = [
   { to: "/", label: "Home" },
+  { to: "/sites", label: "Heritage Sites" },
   { to: "/phrasebook", label: "Phrasebook" },
   { to: "/quiz", label: "Quiz" },
   { to: "/feedback", label: "Feedback" },
@@ -76,6 +77,24 @@ export default function Navbar() {
 
             {user ? (
               <>
+                <li className="nav-item">
+                  <Link
+                    className="nav-link text-white"
+                    to="/sites/new"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Add Site
+                  </Link>
+                </li>
+                <li className="nav-item">
+                  <Link
+                    className="nav-link text-white"
+                    to="/my-submissions"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    My Submissions
+                  </Link>
+                </li>
                 <li className="nav-item ms-md-2">
                   <span className="nav-link text-white-50">
                     {user.name} ({user.role})

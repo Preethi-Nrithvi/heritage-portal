@@ -89,3 +89,31 @@ body {
 .heritage-link:hover {
   color: var(--heritage-gold);
 }
+
+.status-badge {
+  border-radius: 999px;
+  color: #ffffff;
+  display: inline-block;
+  font-size: 14px;
+  font-weight: 600;
+  padding: 0.25rem 0.75rem;
+  text-transform: capitalize;
+}
+
+.status-badge-pending {
+  background-color: #d9a21b;
+  color: #3b2a20;
+}
+
+.status-badge-approved {
+  background-color: #2e7d32;
+}
+
+.status-badge-rejected {
+  background-color: #c62828;
+}
+
+.kannada-text {
+  font-family: "Noto Sans Kannada", "Inter", sans-serif;
+  line-height: 1.7;
+}

@@ -43,7 +43,13 @@ export default function Login() {
         email: form.email.trim(),
         password: form.password,
       });
-      navigate(loggedInUser.role === "admin" ? "/admin" : "/");
+      const from = location.state?.from;
+      const fromPath = from?.pathname
+        ? `${from.pathname}${from.search || ""}${from.hash || ""}`
+        : "";
+      const safeFromPath = fromPath.startsWith("/") ? fromPath : "";
+      const fallbackPath = loggedInUser.role === "admin" ? "/admin" : "/";
+      navigate(safeFromPath || fallbackPath, { replace: true });
     } catch (err) {
       setServerError(
         err.response?.data?.error ||

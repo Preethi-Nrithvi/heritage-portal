@@ -40,4 +40,38 @@ export async function checkAdminAccess() {
   return response.data;
 }
 
+export async function getDistricts() {
+  const response = await api.get("/api/districts");
+  return response.data;
+}
+
+export async function getCategories(module = "heritage") {
+  const response = await api.get("/api/categories", {
+    params: module ? { module } : undefined,
+  });
+  return response.data;
+}
+
+export async function getSites(page = 1, perPage = 9) {
+  const response = await api.get("/api/sites", {
+    params: { page, per_page: perPage },
+  });
+  return response.data;
+}
+
+export async function getSiteById(siteId) {
+  const response = await api.get(`/api/sites/${siteId}`);
+  return response.data;
+}
+
+export async function getMySites() {
+  const response = await api.get("/api/sites/mine");
+  return response.data;
+}
+
+export async function createSite(payload) {
+  const response = await api.post("/api/sites", payload);
+  return response.data;
+}
+
 export default api;
