@@ -1,6 +1,6 @@
 # Karnataka Heritage Portal — Progress Tracker
 
-> Updated: 2026-12-01 (configured for PostgreSQL)
+> Updated: 2026-12-02 (Task 3: registration, login and roles completed)
 > Source of truth for task status. Update after completing each task.
 
 ---
@@ -20,7 +20,7 @@
 
 - [x] **1.** Project setup
 - [ ] **2.** Database design and creation
-- [ ] **3.** Registration, login and roles
+- [x] **3.** Registration, login and roles
 - [ ] **4.** Heritage site profiles (Heritage Explorer core)
 - [ ] **5.** Photo upload for sites
 - [ ] **6.** Admin approval queue

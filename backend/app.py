@@ -3,20 +3,15 @@
 import os
 
 from flask import Flask
-from flask_bcrypt import Bcrypt
-from flask_cors import CORS
-from flask_jwt_extended import JWTManager
-from flask_sqlalchemy import SQLAlchemy
 
 from config import Config
+from extensions import bcrypt, db, jwt
+from flask_cors import CORS
+from routes.auth import auth_bp
 from routes.feedback import feedback_bp
 from routes.health import health_bp
 from routes.phrases import phrases_bp
 from routes.quiz import quiz_bp
-
-db = SQLAlchemy()
-jwt = JWTManager()
-bcrypt = Bcrypt()
 
 
 def create_app(config_class=Config):
@@ -32,6 +27,7 @@ def create_app(config_class=Config):
     bcrypt.init_app(app)
 
     app.register_blueprint(health_bp)
+    app.register_blueprint(auth_bp)
     app.register_blueprint(feedback_bp)
     app.register_blueprint(quiz_bp)
     app.register_blueprint(phrases_bp)

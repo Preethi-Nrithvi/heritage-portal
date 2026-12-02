@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
 
 const NAV_LINKS = [
   { to: "/", label: "Home" },
@@ -12,6 +13,14 @@ const NAV_LINKS = [
 
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  function handleLogout() {
+    logout();
+    setMenuOpen(false);
+    navigate("/login");
+  }
 
   return (
     <nav className="navbar navbar-expand-md navbar-dark heritage-navbar">
@@ -39,7 +48,7 @@ export default function Navbar() {
           className={`collapse navbar-collapse${menuOpen ? " show" : ""}`}
           id="mainNavbar"
         >
-          <ul className="navbar-nav ms-auto mb-2 mb-md-0">
+          <ul className="navbar-nav ms-auto align-items-md-center mb-2 mb-md-0">
             {NAV_LINKS.map((item) => (
               <li className="nav-item" key={item.to}>
                 <Link
@@ -51,6 +60,64 @@ export default function Navbar() {
                 </Link>
               </li>
             ))}
+
+            {user?.role === "admin" && (
+              <li className="nav-item">
+                <Link
+                  className="nav-link fw-semibold"
+                  style={{ color: "var(--heritage-gold)" }}
+                  to="/admin"
+                  onClick={() => setMenuOpen(false)}
+                >
+                  Admin
+                </Link>
+              </li>
+            )}
+
+            {user ? (
+              <>
+                <li className="nav-item ms-md-2">
+                  <span className="nav-link text-white-50">
+                    {user.name} ({user.role})
+                  </span>
+                </li>
+                <li className="nav-item ms-md-2">
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-light"
+                    onClick={handleLogout}
+                  >
+                    Logout
+                  </button>
+                </li>
+              </>
+            ) : (
+              <>
+                <li className="nav-item ms-md-2">
+                  <Link
+                    className="nav-link text-white"
+                    to="/login"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Login
+                  </Link>
+                </li>
+                <li className="nav-item ms-md-1">
+                  <Link
+                    className="btn btn-sm"
+                    style={{
+                      backgroundColor: "var(--heritage-gold)",
+                      color: "#3B2A20",
+                      fontWeight: 600,
+                    }}
+                    to="/register"
+                    onClick={() => setMenuOpen(false)}
+                  >
+                    Register
+                  </Link>
+                </li>
+              </>
+            )}
           </ul>
         </div>
       </div>

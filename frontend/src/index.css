@@ -34,3 +34,58 @@ body {
   font-weight: 700;
   line-height: 1.2;
 }
+
+.heritage-btn-primary {
+  background-color: var(--heritage-maroon);
+  border: 2px solid var(--heritage-maroon);
+  border-radius: 8px;
+  color: #ffffff;
+  font-weight: 600;
+  padding: 0.5rem 1.25rem;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.heritage-btn-primary:hover,
+.heritage-btn-primary:focus-visible {
+  background-color: var(--heritage-gold);
+  border-color: var(--heritage-gold);
+  color: #ffffff;
+}
+
+.heritage-btn-primary:disabled {
+  opacity: 0.65;
+}
+
+.heritage-btn-secondary {
+  background-color: transparent;
+  border: 2px solid var(--heritage-maroon);
+  border-radius: 8px;
+  color: var(--heritage-maroon);
+  font-weight: 600;
+  padding: 0.5rem 1.25rem;
+}
+
+.heritage-btn-secondary:hover {
+  background-color: var(--heritage-maroon);
+  color: #ffffff;
+}
+
+.heritage-input {
+  border: 1px solid var(--border-gray);
+  border-radius: 8px;
+  font-size: 16px;
+}
+
+.heritage-input:focus {
+  border-color: var(--heritage-maroon);
+  box-shadow: 0 0 0 0.2rem rgba(122, 31, 43, 0.18);
+}
+
+.heritage-link {
+  color: var(--heritage-maroon);
+  font-weight: 600;
+}
+
+.heritage-link:hover {
+  color: var(--heritage-gold);
+}
