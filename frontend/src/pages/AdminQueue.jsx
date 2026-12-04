@@ -1,0 +1,714 @@
+import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import AuthImage from "../components/AuthImage";
+import {
+  approveAdminSite,
+  getAdminSites,
+  rejectAdminSite,
+} from "../services/api";
+
+const STATUS_TABS = [
+  { key: "pending", label: "Pending" },
+  { key: "approved", label: "Approved" },
+  { key: "rejected", label: "Rejected" },
+];
+
+const EMPTY_MESSAGES = {
+  pending: "No pending sites",
+  approved: "No approved sites",
+  rejected: "No rejected sites",
+};
+
+function formatDate(isoString) {
+  if (!isoString) return "Unknown date";
+  const parsed = new Date(isoString);
+  if (Number.isNaN(parsed.getTime())) return "Unknown date";
+  return parsed.toLocaleDateString("en-IN", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+export default function AdminQueue() {
+  const [activeStatus, setActiveStatus] = useState("pending");
+  const [sites, setSites] = useState([]);
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionMessage, setActionMessage] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [selectedSite, setSelectedSite] = useState(null);
+  const [submittingId, setSubmittingId] = useState(null);
+
+  const [rejectTargetId, setRejectTargetId] = useState(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectValidationError, setRejectValidationError] = useState("");
+  const [confirmingReject, setConfirmingReject] = useState(false);
+
+  const fetchQueue = useCallback(async (statusToLoad, pageToLoad) => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await getAdminSites({
+        status: statusToLoad,
+        page: pageToLoad,
+        perPage: 10,
+      });
+      const loadedItems = data.items || [];
+      setSites(loadedItems);
+      setTotal(data.total || 0);
+      setPages(data.pages || 0);
+      setSelectedSite((prev) => {
+        if (!prev) return loadedItems[0] || null;
+        return loadedItems.find((item) => item.id === prev.id) || loadedItems[0] || null;
+      });
+    } catch (err) {
+      setError(
+        err.response?.data?.error || "Unable to load the moderation queue."
+      );
+      setSites([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchQueue(activeStatus, page);
+  }, [activeStatus, page, fetchQueue]);
+
+  function resetRejectBox() {
+    setRejectTargetId(null);
+    setRejectReason("");
+    setRejectValidationError("");
+    setConfirmingReject(false);
+  }
+
+  function handleTabChange(nextStatus) {
+    if (nextStatus === activeStatus) return;
+    setActiveStatus(nextStatus);
+    setPage(1);
+    setSelectedSite(null);
+    setActionMessage("");
+    setActionError("");
+    resetRejectBox();
+  }
+
+  function openRejectBox(site) {
+    setSelectedSite(site);
+    setRejectTargetId(site.id);
+    setRejectReason("");
+    setRejectValidationError("");
+    setConfirmingReject(false);
+    setActionError("");
+  }
+
+  function handleContinueReject(e) {
+    e.preventDefault();
+    const trimmed = rejectReason.trim();
+    if (!trimmed || trimmed.length > 500) {
+      setRejectValidationError(
+        "Please enter a rejection reason between 1 and 500 characters."
+      );
+      return;
+    }
+    setRejectValidationError("");
+    setConfirmingReject(true);
+  }
+
+  async function handleApprove(site) {
+    setSubmittingId(site.id);
+    setActionMessage("");
+    setActionError("");
+    resetRejectBox();
+    try {
+      const data = await approveAdminSite(site.id);
+      setActionMessage(data.message || `"${site.name_en}" has been approved.`);
+      await fetchQueue(activeStatus, page);
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not approve this site."
+      );
+    } finally {
+      setSubmittingId(null);
+    }
+  }
+
+  async function handleConfirmReject(site) {
+    const trimmed = rejectReason.trim();
+    if (!trimmed || trimmed.length > 500) {
+      setRejectValidationError(
+        "Please enter a rejection reason between 1 and 500 characters."
+      );
+      setConfirmingReject(false);
+      return;
+    }
+
+    setSubmittingId(site.id);
+    setActionMessage("");
+    setActionError("");
+    try {
+      const data = await rejectAdminSite(site.id, trimmed);
+      setActionMessage(data.message || `"${site.name_en}" has been rejected.`);
+      resetRejectBox();
+      await fetchQueue(activeStatus, page);
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not reject this site."
+      );
+    } finally {
+      setSubmittingId(null);
+    }
+  }
+
+  return (
+    <main className="container py-4 py-md-5">
+      <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+        <div>
+          <span
+            className="badge mb-2"
+            style={{
+              backgroundColor: "var(--heritage-gold)",
+              color: "var(--deep-brown)",
+            }}
+          >
+            Admin Moderation
+          </span>
+          <h1 className="heritage-heading mb-1">Approval Queue</h1>
+          <p className="mb-0 text-muted">
+            Review contributor-submitted heritage sites before they go live.
+          </p>
+        </div>
+        <Link to="/admin" className="btn heritage-btn-secondary">
+          Back to Dashboard
+        </Link>
+      </div>
+
+      <ul className="nav nav-pills gap-2 mb-4" role="tablist">
+        {STATUS_TABS.map((tab) => {
+          const isActive = activeStatus === tab.key;
+          return (
+            <li className="nav-item" key={tab.key}>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className="btn"
+                style={
+                  isActive
+                    ? {
+                        backgroundColor: "var(--heritage-maroon)",
+                        color: "#ffffff",
+                        borderColor: "var(--heritage-maroon)",
+                        fontWeight: 600,
+                      }
+                    : {
+                        backgroundColor: "var(--card-white)",
+                        color: "var(--deep-brown)",
+                        border: "1px solid var(--border-gray)",
+                        fontWeight: 600,
+                      }
+                }
+                onClick={() => handleTabChange(tab.key)}
+              >
+                {tab.label}
+                {isActive && !loading ? ` (${total})` : ""}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+
+      {actionMessage && (
+        <div className="alert alert-success" role="status">
+          {actionMessage}
+        </div>
+      )}
+
+      {actionError && (
+        <div className="alert alert-danger" role="alert">
+          {actionError}
+        </div>
+      )}
+
+      {loading && (
+        <div className="heritage-card p-5 text-center">
+          <div className="spinner-border text-secondary mb-2" role="status" />
+          <p className="mb-0">Loading {activeStatus} sites...</p>
+        </div>
+      )}
+
+      {!loading && error && (
+        <div className="alert alert-danger" role="alert">
+          {error}
+        </div>
+      )}
+
+      {!loading && !error && sites.length === 0 && (
+        <div className="heritage-card p-5 text-center">
+          <h2 className="h4 mb-2" style={{ color: "var(--deep-brown)" }}>
+            {EMPTY_MESSAGES[activeStatus]}
+          </h2>
+          <p className="mb-0 text-muted">
+            {activeStatus === "pending"
+              ? "All submitted heritage sites have been reviewed."
+              : `There are currently no ${activeStatus} site submissions.`}
+          </p>
+        </div>
+      )}
+
+      {!loading && !error && sites.length > 0 && (
+        <div className="row g-4">
+          <div className="col-lg-7">
+            <div className="d-flex flex-column gap-3">
+              {sites.map((site) => {
+                const thumb = site.cover_photo || site.photos?.[0] || null;
+                const isSelected = selectedSite?.id === site.id;
+                const isSubmitting = submittingId === site.id;
+                const isRejectingThis = rejectTargetId === site.id;
+
+                return (
+                  <article
+                    key={site.id}
+                    className="heritage-card p-3 p-md-4"
+                    style={
+                      isSelected
+                        ? { borderColor: "var(--heritage-maroon)", borderWidth: "2px" }
+                        : undefined
+                    }
+                  >
+                    <div className="d-flex flex-column flex-sm-row gap-3">
+                      {thumb?.url ? (
+                        <AuthImage
+                          url={thumb.url}
+                          alt={thumb.title_en || site.name_en}
+                          requiresAuth={site.status !== "approved"}
+                          className="rounded-3 flex-shrink-0"
+                          style={{
+                            width: "110px",
+                            height: "85px",
+                            objectFit: "cover",
+                            border: "1px solid var(--border-gray)",
+                          }}
+                        />
+                      ) : (
+                        <div
+                          className="rounded-3 flex-shrink-0 d-flex align-items-center justify-content-center text-muted small"
+                          style={{
+                            width: "110px",
+                            height: "85px",
+                            backgroundColor: "var(--cream-bg)",
+                            border: "1px solid var(--border-gray)",
+                          }}
+                        >
+                          No photo
+                        </div>
+                      )}
+
+                      <div className="flex-grow-1">
+                        <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+                          <span className={`status-badge status-badge-${site.status}`}>
+                            {site.status}
+                          </span>
+                          {site.district && (
+                            <span className="badge bg-light text-dark border">
+                              {site.district.name_en}
+                            </span>
+                          )}
+                          {site.category && (
+                            <span
+                              className="badge"
+                              style={{
+                                backgroundColor: "var(--heritage-gold)",
+                                color: "var(--deep-brown)",
+                              }}
+                            >
+                              {site.category.name_en}
+                            </span>
+                          )}
+                        </div>
+
+                        <h2
+                          className="h5 fw-bold mb-1"
+                          style={{ color: "var(--deep-brown)" }}
+                        >
+                          {site.name_en}
+                        </h2>
+
+                        {site.name_kn && (
+                          <p className="kannada-text text-muted small mb-1">
+                            {site.name_kn}
+                          </p>
+                        )}
+
+                        <p className="small text-muted mb-2">
+                          Submitted by{" "}
+                          <strong>{site.submitter_name || "Unknown"}</strong> on{" "}
+                          {formatDate(site.created_at)} &middot;{" "}
+                          {site.photos?.length || 0} photo(s)
+                        </p>
+
+                        <p className="mb-2">{site.short_desc_en}</p>
+
+                        {site.status === "rejected" && site.reject_reason && (
+                          <p className="small text-danger mb-2">
+                            <strong>Rejection reason:</strong> {site.reject_reason}
+                          </p>
+                        )}
+
+                        <div className="d-flex flex-wrap gap-2 mt-2">
+                          <button
+                            type="button"
+                            className="btn btn-sm heritage-btn-secondary"
+                            onClick={() => setSelectedSite(site)}
+                          >
+                            {isSelected ? "Viewing Details" : "View Details"}
+                          </button>
+
+                          {site.status === "pending" && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-sm text-white fw-semibold"
+                                style={{
+                                  backgroundColor: "#2E7D32",
+                                  borderRadius: "8px",
+                                }}
+                                disabled={isSubmitting}
+                                onClick={() => handleApprove(site)}
+                              >
+                                {isSubmitting ? "Approving..." : "Approve"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm text-white fw-semibold"
+                                style={{
+                                  backgroundColor: "#C62828",
+                                  borderRadius: "8px",
+                                }}
+                                disabled={isSubmitting}
+                                onClick={() => openRejectBox(site)}
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {isRejectingThis && site.status === "pending" && (
+                      <div
+                        className="mt-3 p-3 rounded-3"
+                        style={{
+                          backgroundColor: "var(--cream-bg)",
+                          border: "1px solid var(--border-gray)",
+                        }}
+                      >
+                        {!confirmingReject ? (
+                          <form onSubmit={handleContinueReject} noValidate>
+                            <label
+                              htmlFor={`reject-reason-${site.id}`}
+                              className="form-label fw-semibold"
+                              style={{ color: "var(--deep-brown)" }}
+                            >
+                              Rejection Reason (required, 1–500 characters)
+                            </label>
+                            <textarea
+                              id={`reject-reason-${site.id}`}
+                              rows={3}
+                              maxLength={500}
+                              className={`form-control heritage-input${
+                                rejectValidationError ? " is-invalid" : ""
+                              }`}
+                              value={rejectReason}
+                              onChange={(e) => {
+                                setRejectReason(e.target.value);
+                                if (rejectValidationError) {
+                                  setRejectValidationError("");
+                                }
+                              }}
+                              placeholder="Explain what needs to be fixed or why this submission cannot be approved."
+                            />
+                            <div className="d-flex justify-content-between align-items-center mt-1">
+                              <small className="text-muted">
+                                {rejectReason.trim().length}/500 characters
+                              </small>
+                            </div>
+                            {rejectValidationError && (
+                              <div className="invalid-feedback d-block">
+                                {rejectValidationError}
+                              </div>
+                            )}
+                            <div className="d-flex gap-2 mt-3">
+                              <button
+                                type="submit"
+                                className="btn btn-sm text-white fw-semibold"
+                                style={{
+                                  backgroundColor: "#C62828",
+                                  borderRadius: "8px",
+                                }}
+                              >
+                                Continue
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-secondary"
+                                style={{ borderRadius: "8px" }}
+                                onClick={resetRejectBox}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <div>
+                            <p
+                              className="fw-semibold mb-2"
+                              style={{ color: "#C62828" }}
+                            >
+                              Confirm Rejection
+                            </p>
+                            <p className="small mb-2">
+                              Are you sure you want to reject{" "}
+                              <strong>{site.name_en}</strong>? The contributor
+                              will see this reason on My Submissions:
+                            </p>
+                            <blockquote
+                              className="p-2 rounded-2 bg-white border small mb-3"
+                            >
+                              {rejectReason.trim()}
+                            </blockquote>
+                            <div className="d-flex gap-2">
+                              <button
+                                type="button"
+                                className="btn btn-sm text-white fw-semibold"
+                                style={{
+                                  backgroundColor: "#C62828",
+                                  borderRadius: "8px",
+                                }}
+                                disabled={isSubmitting}
+                                onClick={() => handleConfirmReject(site)}
+                              >
+                                {isSubmitting
+                                  ? "Rejecting..."
+                                  : "Confirm Reject"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-secondary"
+                                style={{ borderRadius: "8px" }}
+                                disabled={isSubmitting}
+                                onClick={() => setConfirmingReject(false)}
+                              >
+                                Edit Reason
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-secondary"
+                                style={{ borderRadius: "8px" }}
+                                disabled={isSubmitting}
+                                onClick={resetRejectBox}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+
+            {pages > 1 && (
+              <nav
+                className="d-flex justify-content-between align-items-center mt-4"
+                aria-label="Queue pagination"
+              >
+                <button
+                  type="button"
+                  className="btn heritage-btn-secondary btn-sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                >
+                  Previous
+                </button>
+                <span className="small text-muted">
+                  Page {page} of {pages}
+                </span>
+                <button
+                  type="button"
+                  className="btn heritage-btn-secondary btn-sm"
+                  disabled={page >= pages}
+                  onClick={() => setPage((p) => Math.min(pages, p + 1))}
+                >
+                  Next
+                </button>
+              </nav>
+            )}
+          </div>
+
+          <div className="col-lg-5">
+            {selectedSite && (
+              <aside className="heritage-card p-4 position-sticky" style={{ top: "1.5rem" }}>
+                <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
+                  <span className={`status-badge status-badge-${selectedSite.status}`}>
+                    {selectedSite.status}
+                  </span>
+                  <span className="small text-muted">ID #{selectedSite.id}</span>
+                </div>
+
+                <h2
+                  className="h4 fw-bold mb-1"
+                  style={{ color: "var(--deep-brown)" }}
+                >
+                  {selectedSite.name_en}
+                </h2>
+                {selectedSite.name_kn && (
+                  <p className="kannada-text text-muted mb-3">
+                    {selectedSite.name_kn}
+                  </p>
+                )}
+
+                <dl className="row small mb-3">
+                  <dt className="col-4 text-muted">Submitter</dt>
+                  <dd className="col-8 mb-1">
+                    {selectedSite.submitter_name || "Unknown"}
+                  </dd>
+                  <dt className="col-4 text-muted">Submitted</dt>
+                  <dd className="col-8 mb-1">
+                    {formatDate(selectedSite.created_at)}
+                  </dd>
+                  <dt className="col-4 text-muted">District</dt>
+                  <dd className="col-8 mb-1">
+                    {selectedSite.district?.name_en || "—"}
+                  </dd>
+                  <dt className="col-4 text-muted">Category</dt>
+                  <dd className="col-8 mb-1">
+                    {selectedSite.category?.name_en || "—"}
+                  </dd>
+                  {selectedSite.era_or_year && (
+                    <>
+                      <dt className="col-4 text-muted">Era / Year</dt>
+                      <dd className="col-8 mb-1">{selectedSite.era_or_year}</dd>
+                    </>
+                  )}
+                  {selectedSite.address && (
+                    <>
+                      <dt className="col-4 text-muted">Address</dt>
+                      <dd className="col-8 mb-1">{selectedSite.address}</dd>
+                    </>
+                  )}
+                  {(selectedSite.latitude !== null ||
+                    selectedSite.longitude !== null) && (
+                    <>
+                      <dt className="col-4 text-muted">Coordinates</dt>
+                      <dd className="col-8 mb-1">
+                        {selectedSite.latitude}, {selectedSite.longitude}
+                      </dd>
+                    </>
+                  )}
+                </dl>
+
+                <div className="mb-3">
+                  <h3 className="h6 fw-bold" style={{ color: "var(--deep-brown)" }}>
+                    Description
+                  </h3>
+                  <p className="small mb-2">{selectedSite.short_desc_en}</p>
+                  {selectedSite.short_desc_kn && (
+                    <p className="small kannada-text text-muted mb-0">
+                      {selectedSite.short_desc_kn}
+                    </p>
+                  )}
+                </div>
+
+                {selectedSite.history_en && (
+                  <div className="mb-3">
+                    <h3 className="h6 fw-bold" style={{ color: "var(--deep-brown)" }}>
+                      History
+                    </h3>
+                    <p className="small mb-0">{selectedSite.history_en}</p>
+                  </div>
+                )}
+
+                {selectedSite.maps_link && (
+                  <p className="small mb-3">
+                    <a
+                      href={selectedSite.maps_link}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="heritage-link"
+                    >
+                      Open Google Maps link
+                    </a>
+                  </p>
+                )}
+
+                {selectedSite.photos && selectedSite.photos.length > 0 && (
+                  <div className="mb-3">
+                    <h3 className="h6 fw-bold mb-2" style={{ color: "var(--deep-brown)" }}>
+                      Photos ({selectedSite.photos.length})
+                    </h3>
+                    <div className="row g-2">
+                      {selectedSite.photos.map((photo) => (
+                        <div className="col-6" key={photo.id}>
+                          <AuthImage
+                            url={photo.url}
+                            alt={photo.title_en || selectedSite.name_en}
+                            requiresAuth={selectedSite.status !== "approved"}
+                            className="img-fluid rounded-3"
+                            style={{
+                              width: "100%",
+                              height: "110px",
+                              objectFit: "cover",
+                              border: "1px solid var(--border-gray)",
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {selectedSite.status === "pending" && (
+                  <div className="d-flex gap-2 pt-2 border-top">
+                    <button
+                      type="button"
+                      className="btn text-white fw-semibold flex-grow-1"
+                      style={{
+                        backgroundColor: "#2E7D32",
+                        borderRadius: "8px",
+                      }}
+                      disabled={submittingId === selectedSite.id}
+                      onClick={() => handleApprove(selectedSite)}
+                    >
+                      {submittingId === selectedSite.id
+                        ? "Approving..."
+                        : "Approve Site"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn text-white fw-semibold flex-grow-1"
+                      style={{
+                        backgroundColor: "#C62828",
+                        borderRadius: "8px",
+                      }}
+                      disabled={submittingId === selectedSite.id}
+                      onClick={() => openRejectBox(selectedSite)}
+                    >
+                      Reject Site
+                    </button>
+                  </div>
+                )}
+              </aside>
+            )}
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}

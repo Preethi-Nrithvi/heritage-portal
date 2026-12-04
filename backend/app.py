@@ -7,6 +7,7 @@ from flask import Flask, jsonify
 from config import Config
 from extensions import bcrypt, db, jwt
 from flask_cors import CORS
+from routes.admin import admin_bp
 from routes.auth import auth_bp
 from routes.feedback import feedback_bp
 from routes.health import health_bp
@@ -34,6 +35,7 @@ def create_app(config_class=Config):
     app.register_blueprint(quiz_bp)
     app.register_blueprint(phrases_bp)
     app.register_blueprint(sites_bp)
+    app.register_blueprint(admin_bp)
 
     @app.errorhandler(413)
     def handle_file_too_large(_error):

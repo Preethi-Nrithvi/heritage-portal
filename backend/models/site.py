@@ -102,6 +102,7 @@ class Site(db.Model):
 
     category = db.relationship("Category", lazy="joined")
     district = db.relationship("District", lazy="joined")
+    submitter = db.relationship("User", foreign_keys=[submitted_by], lazy="joined")
 
     def to_dict(self):
         """Serialize site profile with nested district and category details."""
@@ -129,6 +130,7 @@ class Site(db.Model):
             "view_count": self.view_count,
             "status": self.status,
             "submitted_by": self.submitted_by,
+            "submitter_name": self.submitter.name if self.submitter else None,
             "reviewed_by": self.reviewed_by,
             "reject_reason": self.reject_reason,
             "created_at": self.created_at.isoformat() if self.created_at else None,

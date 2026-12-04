@@ -1,31 +1,44 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { checkAdminAccess } from "../services/api";
+import { checkAdminAccess, getAdminSites } from "../services/api";
 
 export default function Admin() {
   const { user } = useAuth();
   const [statusMessage, setStatusMessage] = useState("");
+  const [pendingCount, setPendingCount] = useState(null);
+  const [loadingCount, setLoadingCount] = useState(true);
   const [error, setError] = useState("");
 
   useEffect(() => {
     let active = true;
 
-    async function verifyBackendAdmin() {
+    async function loadDashboard() {
+      setLoadingCount(true);
+      setError("");
       try {
-        const data = await checkAdminAccess();
+        const [accessData, queueData] = await Promise.all([
+          checkAdminAccess(),
+          getAdminSites({ status: "pending", page: 1, perPage: 1 }),
+        ]);
         if (active) {
-          setStatusMessage(data.message);
+          setStatusMessage(accessData.message);
+          setPendingCount(queueData.total ?? 0);
         }
       } catch (err) {
         if (active) {
           setError(
-            err.response?.data?.error || "Unable to verify admin access."
+            err.response?.data?.error || "Unable to load admin dashboard."
           );
+        }
+      } finally {
+        if (active) {
+          setLoadingCount(false);
         }
       }
     }
 
-    verifyBackendAdmin();
+    loadDashboard();
     return () => {
       active = false;
     };
@@ -33,7 +46,7 @@ export default function Admin() {
 
   return (
     <main className="container py-5">
-      <div className="heritage-card p-4 p-md-5">
+      <div className="heritage-card p-4 p-md-5 mb-4">
         <span
           className="badge mb-2"
           style={{ backgroundColor: "var(--heritage-gold)", color: "#3B2A20" }}
@@ -57,6 +70,39 @@ export default function Admin() {
             {error}
           </div>
         )}
+      </div>
+
+      <div className="row g-4">
+        <div className="col-md-6">
+          <div className="heritage-card p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+              <span
+                className="status-badge status-badge-pending mb-3"
+              >
+                Pending Review
+              </span>
+              <h2
+                className="h4 fw-bold mb-2"
+                style={{ color: "var(--deep-brown)" }}
+              >
+                Heritage Site Approval Queue
+              </h2>
+              <p className="text-muted mb-3">
+                {loadingCount
+                  ? "Checking pending submissions..."
+                  : `${pendingCount ?? 0} pending site${
+                      pendingCount === 1 ? "" : "s"
+                    } waiting for review.`}
+              </p>
+            </div>
+
+            <div>
+              <Link to="/admin/queue" className="btn heritage-btn-primary">
+                Open Approval Queue
+              </Link>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
   );

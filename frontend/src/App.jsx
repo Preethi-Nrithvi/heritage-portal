@@ -5,6 +5,7 @@ import { AuthProvider } from "./context/AuthContext";
 import About from "./pages/About";
 import AddSite from "./pages/AddSite";
 import Admin from "./pages/Admin";
+import AdminQueue from "./pages/AdminQueue";
 import Contact from "./pages/Contact";
 import Feedback from "./pages/Feedback";
 import Home from "./pages/Home";
@@ -51,6 +52,14 @@ export default function App() {
                 element={
                   <ProtectedRoute requiredRole="admin">
                     <Admin />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/queue"
+                element={
+                  <ProtectedRoute requiredRole="admin">
+                    <AdminQueue />
                   </ProtectedRoute>
                 }
               />

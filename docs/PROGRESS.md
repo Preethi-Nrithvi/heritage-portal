@@ -1,6 +1,6 @@
 # Karnataka Heritage Portal — Progress Tracker
 
-> Updated: 2026-12-02 (Task 5: photo upload for sites completed)
+> Updated: 2026-12-04 (Task 6: admin approval queue completed)
 > Source of truth for task status. Update after completing each task.
 
 ---
@@ -23,7 +23,7 @@
 - [x] **3.** Registration, login and roles
 - [x] **4.** Heritage site profiles (Heritage Explorer core)
 - [x] **5.** Photo upload for sites
-- [ ] **6.** Admin approval queue
+- [x] **6.** Admin approval queue
 - [ ] **7.** Basic search and filters
 - [ ] **8.** Interactive map
 - [ ] **9.** Events and festival calendar (basic)
