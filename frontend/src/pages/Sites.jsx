@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getSites } from "../services/api";
+import { getSites, resolveMediaUrl } from "../services/api";
 
 export default function Sites() {
   const { user } = useAuth();
@@ -94,54 +94,82 @@ export default function Sites() {
             Showing {sites.length} of {total} approved sites
           </p>
           <div className="row g-4">
-            {sites.map((site) => (
-              <div className="col-12 col-md-6 col-lg-4" key={site.id}>
-                <article className="heritage-card h-100 p-4 d-flex flex-column">
-                  <div className="d-flex flex-wrap gap-2 mb-2">
-                    {site.category && (
-                      <span
-                        className="badge"
+            {sites.map((site) => {
+              const coverPhoto = site.cover_photo || site.photos?.[0] || null;
+              return (
+                <div className="col-12 col-md-6 col-lg-4" key={site.id}>
+                  <article className="heritage-card h-100 overflow-hidden d-flex flex-column">
+                    {coverPhoto?.url ? (
+                      <img
+                        src={resolveMediaUrl(coverPhoto.url)}
+                        alt={coverPhoto.title_en || site.name_en}
+                        className="w-100"
+                        style={{ height: "200px", objectFit: "cover" }}
+                      />
+                    ) : (
+                      <div
+                        className="d-flex align-items-center justify-content-center"
                         style={{
-                          backgroundColor: "var(--heritage-gold)",
-                          color: "var(--deep-brown)",
+                          height: "200px",
+                          backgroundColor: "var(--cream-bg)",
+                          borderBottom: "1px solid var(--border-gray)",
+                          color: "var(--heritage-maroon)",
                         }}
                       >
-                        {site.category.name_en}
-                      </span>
+                        <span className="small fw-semibold">
+                          No photo available yet
+                        </span>
+                      </div>
                     )}
-                    {site.district && (
-                      <span className="badge bg-light text-dark border">
-                        {site.district.name_en}
-                      </span>
-                    )}
-                  </div>
 
-                  <h2
-                    className="h5 fw-bold mb-1"
-                    style={{ color: "var(--deep-brown)" }}
-                  >
-                    {site.name_en}
-                  </h2>
+                    <div className="p-4 d-flex flex-column flex-grow-1">
+                      <div className="d-flex flex-wrap gap-2 mb-2">
+                        {site.category && (
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: "var(--heritage-gold)",
+                              color: "var(--deep-brown)",
+                            }}
+                          >
+                            {site.category.name_en}
+                          </span>
+                        )}
+                        {site.district && (
+                          <span className="badge bg-light text-dark border">
+                            {site.district.name_en}
+                          </span>
+                        )}
+                      </div>
 
-                  {site.name_kn && (
-                    <p className="kannada-text text-muted mb-2">{site.name_kn}</p>
-                  )}
+                      <h2
+                        className="h5 fw-bold mb-1"
+                        style={{ color: "var(--deep-brown)" }}
+                      >
+                        {site.name_en}
+                      </h2>
 
-                  <p className="flex-grow-1 mb-3">
-                    {site.short_desc_en?.length > 140
-                      ? `${site.short_desc_en.slice(0, 140)}...`
-                      : site.short_desc_en}
-                  </p>
+                      {site.name_kn && (
+                        <p className="kannada-text text-muted mb-2">{site.name_kn}</p>
+                      )}
 
-                  <Link
-                    to={`/sites/${site.id}`}
-                    className="btn heritage-btn-secondary align-self-start"
-                  >
-                    View Details
-                  </Link>
-                </article>
-              </div>
-            ))}
+                      <p className="flex-grow-1 mb-3">
+                        {site.short_desc_en?.length > 140
+                          ? `${site.short_desc_en.slice(0, 140)}...`
+                          : site.short_desc_en}
+                      </p>
+
+                      <Link
+                        to={`/sites/${site.id}`}
+                        className="btn heritage-btn-secondary align-self-start"
+                      >
+                        View Details
+                      </Link>
+                    </div>
+                  </article>
+                </div>
+              );
+            })}
           </div>
 
           {totalPages > 1 && (

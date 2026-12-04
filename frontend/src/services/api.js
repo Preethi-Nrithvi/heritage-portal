@@ -1,11 +1,22 @@
 import axios from "axios";
 
 export const TOKEN_STORAGE_KEY = "heritage_portal_token";
+export const API_BASE_URL =
+  import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
 
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || "http://127.0.0.1:5000",
+  baseURL: API_BASE_URL,
   timeout: 5000,
 });
+
+export function resolveMediaUrl(url) {
+  if (!url) return "";
+  if (url.startsWith("http://") || url.startsWith("https://")) {
+    return url;
+  }
+  const normalized = url.startsWith("/") ? url : `/${url}`;
+  return `${API_BASE_URL}${normalized}`;
+}
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -71,6 +82,37 @@ export async function getMySites() {
 
 export async function createSite(payload) {
   const response = await api.post("/api/sites", payload);
+  return response.data;
+}
+
+export async function uploadSitePhotos(siteId, files) {
+  const uploaded = [];
+  let lastResponse = null;
+
+  for (const file of files) {
+    const formData = new FormData();
+    formData.append("photos", file);
+    const response = await api.post(`/api/sites/${siteId}/photos`, formData, {
+      timeout: 30000,
+    });
+    lastResponse = response.data;
+    if (response.data?.photos) {
+      uploaded.push(...response.data.photos);
+    }
+  }
+
+  return {
+    message:
+      uploaded.length === 1
+        ? lastResponse?.message || "Photo uploaded successfully."
+        : `${uploaded.length} photos uploaded successfully.`,
+    photo: uploaded[0] || null,
+    photos: uploaded,
+  };
+}
+
+export async function deleteSitePhoto(siteId, mediaId) {
+  const response = await api.delete(`/api/sites/${siteId}/photos/${mediaId}`);
   return response.data;
 }
 

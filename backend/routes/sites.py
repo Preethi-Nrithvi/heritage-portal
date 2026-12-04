@@ -1,16 +1,33 @@
-"""Heritage site, district, and category routes."""
+"""Heritage site, district, category, and photo routes."""
 
+import io
 import math
+import os
+import uuid
+from collections import defaultdict
 
-from flask import Blueprint, g, jsonify, request
+from flask import Blueprint, current_app, g, jsonify, request, send_from_directory
 from flask_jwt_extended import get_jwt_identity, verify_jwt_in_request
+from PIL import Image, UnidentifiedImageError
 
 from extensions import db
+from models.media import Media
 from models.site import Category, District, Site
 from models.user import User
 from utils.auth import login_required
 
 sites_bp = Blueprint("sites", __name__, url_prefix="/api")
+
+MAX_PHOTOS_PER_SITE = 5
+MAX_IMAGE_PIXELS = 25_000_000
+ALLOWED_IMAGE_EXTENSIONS = {"jpg", "jpeg", "png", "webp"}
+PILLOW_FORMAT_TO_EXT = {
+    "JPEG": "jpg",
+    "PNG": "png",
+    "WEBP": "webp",
+}
+
+Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
 
 def _clean_optional_text(value):
@@ -62,6 +79,144 @@ def _get_optional_active_user():
     if not user or not user.is_active:
         return None
     return user
+
+
+def _is_site_owner_or_admin(site, user):
+    """Return True when the active user owns the site or is an admin."""
+    return bool(user and (user.role == "admin" or site.submitted_by == user.id))
+
+
+def _fetch_site_photos_map(site_ids, exclude_rejected=True):
+    """Batch-load site photos keyed by site_id, ordered with cover photo first."""
+    if not site_ids:
+        return {}
+
+    query = Media.query.filter(
+        Media.parent_type == "site",
+        Media.parent_id.in_(site_ids),
+        Media.media_type == "image",
+    )
+    if exclude_rejected:
+        query = query.filter(Media.status != "rejected")
+
+    media_rows = query.order_by(
+        Media.is_cover.desc(),
+        Media.created_at.asc(),
+        Media.id.asc(),
+    ).all()
+
+    photos_map = defaultdict(list)
+    for item in media_rows:
+        photos_map[item.parent_id].append(item.to_dict())
+    return photos_map
+
+
+def _serialize_site_with_photos(site, photos, list_card=False):
+    """Attach cover_photo and photos list to a serialized site dictionary."""
+    data = site.to_dict()
+    data["cover_photo"] = photos[0] if photos else None
+    data["photos"] = photos[:1] if list_card else photos
+    return data
+
+
+def _extract_uploaded_files():
+    """Collect uploaded file objects from standard form field names."""
+    files = []
+    for field_name in ("photos", "photo", "file"):
+        for storage in request.files.getlist(field_name):
+            if storage and storage.filename:
+                files.append(storage)
+    return files
+
+
+def _validate_and_clean_image_bytes(raw_bytes, max_bytes):
+    """Verify size, pixel limit, and real image content; re-save to strip EXIF."""
+    if len(raw_bytes) > max_bytes:
+        return None, None, (
+            jsonify({"error": "File is too large. Maximum allowed size is 5 MB."}),
+            413,
+        )
+    if len(raw_bytes) == 0:
+        return None, None, (jsonify({"error": "Uploaded file is empty."}), 400)
+
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            img_format = (img.format or "").upper()
+            width, height = img.size
+            if width <= 0 or height <= 0 or (width * height) > MAX_IMAGE_PIXELS:
+                return None, None, (
+                    jsonify(
+                        {
+                            "error": (
+                                "Image dimensions exceed the maximum allowed "
+                                "pixel limit."
+                            )
+                        }
+                    ),
+                    400,
+                )
+            img.verify()
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        OSError,
+        ValueError,
+    ):
+        return None, None, (
+            jsonify(
+                {
+                    "error": (
+                        "Invalid image file. Only JPG, JPEG, PNG, and WEBP images "
+                        "are allowed."
+                    )
+                }
+            ),
+            400,
+        )
+
+    ext = PILLOW_FORMAT_TO_EXT.get(img_format)
+    if not ext:
+        return None, None, (
+            jsonify(
+                {
+                    "error": (
+                        "Unsupported image format. Only JPG, JPEG, PNG, and WEBP "
+                        "images are allowed."
+                    )
+                }
+            ),
+            400,
+        )
+
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as clean_img:
+            if img_format == "JPEG" and clean_img.mode not in ("RGB", "L"):
+                clean_img = clean_img.convert("RGB")
+            out_buffer = io.BytesIO()
+            clean_img.save(out_buffer, format=img_format)
+            cleaned_bytes = out_buffer.getvalue()
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        OSError,
+        ValueError,
+    ):
+        return None, None, (
+            jsonify({"error": "Could not process uploaded image file."}),
+            400,
+        )
+
+    return cleaned_bytes, ext, None
+
+
+def _remove_upload_file(rel_path):
+    """Safely delete an uploaded file inside UPLOAD_FOLDER if it exists."""
+    if not rel_path:
+        return
+    upload_root = os.path.realpath(current_app.config["UPLOAD_FOLDER"])
+    target_path = os.path.realpath(os.path.join(upload_root, rel_path))
+    if target_path.startswith(upload_root + os.sep) and os.path.isfile(target_path):
+        os.remove(target_path)
 
 
 @sites_bp.get("/districts")
@@ -182,7 +337,7 @@ def create_site():
 
 @sites_bp.get("/sites")
 def list_approved_sites():
-    """Return paginated approved heritage sites."""
+    """Return paginated approved heritage sites with their first approved photo."""
     page = _parse_positive_int(request.args.get("page"), 1)
     per_page = min(_parse_positive_int(request.args.get("per_page"), 9), 50)
 
@@ -194,10 +349,19 @@ def list_approved_sites():
     pages = math.ceil(total / per_page) if total > 0 else 0
     items = base_query.offset((page - 1) * per_page).limit(per_page).all()
 
+    photos_map = _fetch_site_photos_map(
+        [site.id for site in items], exclude_rejected=True
+    )
+
     return (
         jsonify(
             {
-                "items": [site.to_dict() for site in items],
+                "items": [
+                    _serialize_site_with_photos(
+                        site, photos_map.get(site.id, []), list_card=True
+                    )
+                    for site in items
+                ],
                 "page": page,
                 "per_page": per_page,
                 "total": total,
@@ -217,7 +381,22 @@ def list_my_sites():
         .order_by(Site.created_at.desc(), Site.id.desc())
         .all()
     )
-    return jsonify({"items": [site.to_dict() for site in sites]}), 200
+    photos_map = _fetch_site_photos_map(
+        [site.id for site in sites], exclude_rejected=False
+    )
+    return (
+        jsonify(
+            {
+                "items": [
+                    _serialize_site_with_photos(
+                        site, photos_map.get(site.id, []), list_card=True
+                    )
+                    for site in sites
+                ]
+            }
+        ),
+        200,
+    )
 
 
 @sites_bp.get("/sites/<int:site_id>")
@@ -227,12 +406,251 @@ def get_site_detail(site_id):
     if not site:
         return jsonify({"error": "Heritage site not found."}), 404
 
-    if site.status != "approved":
-        user = _get_optional_active_user()
-        is_owner_or_admin = bool(
-            user and (user.role == "admin" or site.submitted_by == user.id)
-        )
-        if not is_owner_or_admin:
-            return jsonify({"error": "Heritage site not found."}), 404
+    user = _get_optional_active_user()
+    is_owner_or_admin = _is_site_owner_or_admin(site, user)
 
-    return jsonify({"site": site.to_dict()}), 200
+    if site.status != "approved" and not is_owner_or_admin:
+        return jsonify({"error": "Heritage site not found."}), 404
+
+    photos_map = _fetch_site_photos_map(
+        [site.id], exclude_rejected=not is_owner_or_admin
+    )
+    return (
+        jsonify(
+            {
+                "site": _serialize_site_with_photos(
+                    site, photos_map.get(site.id, []), list_card=False
+                )
+            }
+        ),
+        200,
+    )
+
+
+@sites_bp.post("/sites/<int:site_id>/photos")
+@login_required
+def upload_site_photos(site_id):
+    """Upload 1 to 5 validated photos for a site (owner or admin only)."""
+    site = db.session.get(Site, site_id)
+    if not site:
+        return jsonify({"error": "Heritage site not found."}), 404
+
+    if not _is_site_owner_or_admin(site, g.current_user):
+        return (
+            jsonify(
+                {
+                    "error": (
+                        "Access denied. Only the site owner or an admin can "
+                        "upload photos."
+                    )
+                }
+            ),
+            403,
+        )
+
+    uploaded_files = _extract_uploaded_files()
+    if not uploaded_files:
+        return jsonify({"error": "Please select at least one photo to upload."}), 400
+
+    existing_count = Media.query.filter_by(
+        parent_type="site",
+        parent_id=site.id,
+        media_type="image",
+    ).count()
+
+    if existing_count >= MAX_PHOTOS_PER_SITE:
+        return (
+            jsonify(
+                {"error": f"Maximum {MAX_PHOTOS_PER_SITE} photos allowed per site."}
+            ),
+            400,
+        )
+
+    if existing_count + len(uploaded_files) > MAX_PHOTOS_PER_SITE:
+        remaining = MAX_PHOTOS_PER_SITE - existing_count
+        return (
+            jsonify(
+                {
+                    "error": (
+                        f"You can upload at most {remaining} more photo(s) for "
+                        f"this site (maximum {MAX_PHOTOS_PER_SITE} per site)."
+                    )
+                }
+            ),
+            400,
+        )
+
+    max_bytes = current_app.config.get("MAX_IMAGE_SIZE_BYTES", 5 * 1024 * 1024)
+    validated_items = []
+    for storage in uploaded_files:
+        raw_bytes = storage.read()
+        cleaned_bytes, ext, error_response = _validate_and_clean_image_bytes(
+            raw_bytes, max_bytes
+        )
+        if error_response is not None:
+            return error_response
+        validated_items.append((cleaned_bytes, ext))
+
+    title_en = _clean_optional_text(request.form.get("title_en"))
+    title_kn = _clean_optional_text(request.form.get("title_kn"))
+    requested_cover = str(request.form.get("is_cover", "")).lower() == "true"
+
+    sites_upload_dir = os.path.join(current_app.config["UPLOAD_FOLDER"], "sites")
+    os.makedirs(sites_upload_dir, exist_ok=True)
+
+    written_paths = []
+    saved_media = []
+    try:
+        for index, (raw_bytes, ext) in enumerate(validated_items):
+            unique_filename = f"{uuid.uuid4().hex}.{ext}"
+            rel_path = f"sites/{unique_filename}"
+            abs_path = os.path.join(sites_upload_dir, unique_filename)
+
+            with open(abs_path, "wb") as handle:
+                handle.write(raw_bytes)
+            written_paths.append(rel_path)
+
+            is_cover = (existing_count == 0 and index == 0) or (
+                requested_cover and index == 0
+            )
+            media = Media(
+                parent_type="site",
+                parent_id=site.id,
+                media_type="image",
+                file_path=rel_path,
+                url=f"/api/uploads/{rel_path}",
+                title_en=title_en,
+                title_kn=title_kn,
+                is_cover=is_cover,
+                status="pending",
+                uploaded_by=g.current_user.id,
+            )
+            db.session.add(media)
+            db.session.flush()
+
+            if is_cover:
+                site.cover_media_id = media.id
+
+            saved_media.append(media)
+
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        for rel_path in written_paths:
+            _remove_upload_file(rel_path)
+        raise
+
+    return (
+        jsonify(
+            {
+                "message": (
+                    "Photo uploaded successfully."
+                    if len(saved_media) == 1
+                    else f"{len(saved_media)} photos uploaded successfully."
+                ),
+                "photo": saved_media[0].to_dict(),
+                "photos": [item.to_dict() for item in saved_media],
+            }
+        ),
+        201,
+    )
+
+
+@sites_bp.delete("/sites/<int:site_id>/photos/<int:media_id>")
+@login_required
+def delete_site_photo(site_id, media_id):
+    """Delete a site photo from database and disk (owner or admin only)."""
+    site = db.session.get(Site, site_id)
+    if not site:
+        return jsonify({"error": "Heritage site not found."}), 404
+
+    if not _is_site_owner_or_admin(site, g.current_user):
+        return (
+            jsonify(
+                {
+                    "error": (
+                        "Access denied. Only the site owner or an admin can "
+                        "delete photos."
+                    )
+                }
+            ),
+            403,
+        )
+
+    media = Media.query.filter_by(
+        id=media_id,
+        parent_type="site",
+        parent_id=site.id,
+        media_type="image",
+    ).first()
+    if not media:
+        return jsonify({"error": "Photo not found."}), 404
+
+    rel_path = media.file_path
+
+    if site.cover_media_id == media.id:
+        replacement = (
+            Media.query.filter(
+                Media.parent_type == "site",
+                Media.parent_id == site.id,
+                Media.media_type == "image",
+                Media.id != media.id,
+            )
+            .order_by(Media.created_at.asc(), Media.id.asc())
+            .first()
+        )
+        if replacement:
+            replacement.is_cover = True
+            site.cover_media_id = replacement.id
+        else:
+            site.cover_media_id = None
+
+    db.session.delete(media)
+    db.session.commit()
+    _remove_upload_file(rel_path)
+
+    return jsonify({"message": "Photo deleted successfully."}), 200
+
+
+@sites_bp.get("/uploads/<path:filename>")
+def serve_uploaded_file(filename):
+    """Safely serve uploaded image files; restrict non-approved items to owner/admin."""
+    normalized = filename.replace("\\", "/").lstrip("/")
+    if not normalized or ".." in normalized.split("/"):
+        return jsonify({"error": "File not found."}), 404
+
+    ext = normalized.rsplit(".", 1)[-1].lower() if "." in normalized else ""
+    if ext not in ALLOWED_IMAGE_EXTENSIONS:
+        return jsonify({"error": "File not found."}), 404
+
+    media = Media.query.filter_by(
+        file_path=normalized,
+        media_type="image",
+    ).first()
+    if not media:
+        return jsonify({"error": "File not found."}), 404
+
+    site = (
+        db.session.get(Site, media.parent_id)
+        if media.parent_type == "site"
+        else None
+    )
+    if not site:
+        return jsonify({"error": "File not found."}), 404
+
+    is_non_approved = site.status != "approved" or media.status == "rejected"
+    if is_non_approved:
+        user = _get_optional_active_user()
+        if not _is_site_owner_or_admin(site, user):
+            return jsonify({"error": "File not found."}), 404
+
+    upload_root = os.path.realpath(current_app.config["UPLOAD_FOLDER"])
+    target_path = os.path.realpath(os.path.join(upload_root, normalized))
+    if not target_path.startswith(upload_root + os.sep) or not os.path.isfile(target_path):
+        return jsonify({"error": "File not found."}), 404
+
+    response = send_from_directory(current_app.config["UPLOAD_FOLDER"], normalized)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    if is_non_approved:
+        response.headers["Cache-Control"] = "private, no-store"
+    return response

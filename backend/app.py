@@ -2,7 +2,7 @@
 
 import os
 
-from flask import Flask
+from flask import Flask, jsonify
 
 from config import Config
 from extensions import bcrypt, db, jwt
@@ -21,6 +21,7 @@ def create_app(config_class=Config):
     app.config.from_object(config_class)
 
     os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+    os.makedirs(os.path.join(app.config["UPLOAD_FOLDER"], "sites"), exist_ok=True)
 
     CORS(app, resources={r"/api/*": {"origins": app.config["FRONTEND_ORIGIN"]}})
     db.init_app(app)
@@ -33,6 +34,16 @@ def create_app(config_class=Config):
     app.register_blueprint(quiz_bp)
     app.register_blueprint(phrases_bp)
     app.register_blueprint(sites_bp)
+
+    @app.errorhandler(413)
+    def handle_file_too_large(_error):
+        """Return a clear JSON error when an upload exceeds the size limit."""
+        return (
+            jsonify(
+                {"error": "File is too large. Maximum allowed size is 5 MB."}
+            ),
+            413,
+        )
 
     return app
 

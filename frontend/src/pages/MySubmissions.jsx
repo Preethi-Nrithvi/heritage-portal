@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import AuthImage from "../components/AuthImage";
 import { getMySites } from "../services/api";
 
 export default function MySubmissions() {
@@ -89,65 +90,87 @@ export default function MySubmissions() {
 
       {!loading && !error && sites.length > 0 && (
         <div className="row g-3">
-          {sites.map((site) => (
-            <div className="col-12" key={site.id}>
-              <article className="heritage-card p-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-                <div>
-                  <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
-                    <span className={`status-badge status-badge-${site.status}`}>
-                      {site.status}
-                    </span>
-                    {site.district && (
-                      <span className="badge bg-light text-dark border">
-                        {site.district.name_en}
-                      </span>
-                    )}
-                    {site.category && (
-                      <span
-                        className="badge"
+          {sites.map((site) => {
+            const coverPhoto = site.cover_photo || site.photos?.[0] || null;
+            return (
+              <div className="col-12" key={site.id}>
+                <article className="heritage-card p-4 d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                  <div className="d-flex flex-column flex-sm-row align-items-sm-start gap-3">
+                    {coverPhoto?.url && (
+                      <AuthImage
+                        url={coverPhoto.url}
+                        alt={coverPhoto.title_en || site.name_en}
+                        requiresAuth={
+                          site.status !== "approved" ||
+                          coverPhoto.status === "rejected"
+                        }
+                        className="rounded-3 flex-shrink-0"
                         style={{
-                          backgroundColor: "var(--heritage-gold)",
-                          color: "var(--deep-brown)",
+                          width: "120px",
+                          height: "90px",
+                          objectFit: "cover",
+                          border: "1px solid var(--border-gray)",
                         }}
-                      >
-                        {site.category.name_en}
-                      </span>
+                      />
                     )}
+                    <div>
+                      <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+                        <span className={`status-badge status-badge-${site.status}`}>
+                          {site.status}
+                        </span>
+                        {site.district && (
+                          <span className="badge bg-light text-dark border">
+                            {site.district.name_en}
+                          </span>
+                        )}
+                        {site.category && (
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: "var(--heritage-gold)",
+                              color: "var(--deep-brown)",
+                            }}
+                          >
+                            {site.category.name_en}
+                          </span>
+                        )}
+                      </div>
+
+                      <h2
+                        className="h5 fw-bold mb-1"
+                        style={{ color: "var(--deep-brown)" }}
+                      >
+                        {site.name_en}
+                      </h2>
+
+                      {site.name_kn && (
+                        <p className="kannada-text text-muted mb-1">
+                          {site.name_kn}
+                        </p>
+                      )}
+
+                      <p className="mb-0 text-muted">{site.short_desc_en}</p>
+
+                      {site.status === "rejected" && site.reject_reason && (
+                        <p className="small text-danger mt-2 mb-0">
+                          <strong>Reason:</strong> {site.reject_reason}
+                        </p>
+                      )}
+                    </div>
                   </div>
 
-                  <h2
-                    className="h5 fw-bold mb-1"
-                    style={{ color: "var(--deep-brown)" }}
-                  >
-                    {site.name_en}
-                  </h2>
-
-                  {site.name_kn && (
-                    <p className="kannada-text text-muted mb-1">
-                      {site.name_kn}
-                    </p>
-                  )}
-
-                  <p className="mb-0 text-muted">{site.short_desc_en}</p>
-
-                  {site.status === "rejected" && site.reject_reason && (
-                    <p className="small text-danger mt-2 mb-0">
-                      <strong>Reason:</strong> {site.reject_reason}
-                    </p>
-                  )}
-                </div>
-
-                <div className="flex-shrink-0">
-                  <Link
-                    to={`/sites/${site.id}`}
-                    className="btn heritage-btn-secondary"
-                  >
-                    View Details
-                  </Link>
-                </div>
-              </article>
-            </div>
-          ))}
+                  <div className="flex-shrink-0">
+                    <Link
+                      to={`/sites/${site.id}`}
+                      className="btn heritage-btn-secondary"
+                    >
+                      View Details
+                    </Link>
+                  </div>
+                </article>
+              </div>
+            );
+          })}
         </div>
       )}
     </main>

@@ -1,46 +1,117 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { getSiteById } from "../services/api";
+import AuthImage from "../components/AuthImage";
+import SitePhotoUpload from "../components/SitePhotoUpload";
+import { useAuth } from "../context/AuthContext";
+import {
+  deleteSitePhoto,
+  getSiteById,
+  uploadSitePhotos,
+} from "../services/api";
 
 export default function SiteDetail() {
   const { id } = useParams();
+  const { user } = useAuth();
   const [site, setSite] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [lightboxIndex, setLightboxIndex] = useState(null);
+  const [newPhotos, setNewPhotos] = useState([]);
+  const [uploadError, setUploadError] = useState("");
+  const [uploadSuccess, setUploadSuccess] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [deletingPhotoId, setDeletingPhotoId] = useState(null);
+
+  const loadSite = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await getSiteById(id);
+      setSite(data.site);
+    } catch (err) {
+      if (err.response?.status === 404) {
+        setError("This heritage site could not be found or is awaiting approval.");
+      } else {
+        setError(
+          err.response?.data?.error ||
+            "Unable to load heritage site details. Please try again."
+        );
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
 
   useEffect(() => {
-    let active = true;
+    loadSite();
+  }, [loadSite]);
 
-    async function fetchSite() {
-      setLoading(true);
-      setError("");
-      try {
-        const data = await getSiteById(id);
-        if (active) {
-          setSite(data.site);
-        }
-      } catch (err) {
-        if (!active) return;
-        if (err.response?.status === 404) {
-          setError("This heritage site could not be found or is awaiting approval.");
-        } else {
-          setError(
-            err.response?.data?.error ||
-              "Unable to load heritage site details. Please try again."
-          );
-        }
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
+  const photos = site?.photos || [];
+  const canManagePhotos = Boolean(
+    user && site && (user.role === "admin" || site.submitted_by === user.id)
+  );
+
+  useEffect(() => {
+    if (lightboxIndex === null) return undefined;
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setLightboxIndex(null);
+      } else if (event.key === "ArrowRight") {
+        setLightboxIndex((prev) =>
+          prev === null || photos.length === 0 ? null : (prev + 1) % photos.length
+        );
+      } else if (event.key === "ArrowLeft") {
+        setLightboxIndex((prev) =>
+          prev === null || photos.length === 0
+            ? null
+            : (prev - 1 + photos.length) % photos.length
+        );
       }
     }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [lightboxIndex, photos.length]);
 
-    fetchSite();
-    return () => {
-      active = false;
-    };
-  }, [id]);
+  async function handleUploadMore() {
+    if (!site || newPhotos.length === 0) return;
+    setUploadError("");
+    setUploadSuccess("");
+    setUploading(true);
+    try {
+      const data = await uploadSitePhotos(
+        site.id,
+        newPhotos.map((item) => item.file)
+      );
+      setNewPhotos([]);
+      setUploadSuccess(data.message || "Photos uploaded successfully.");
+      await loadSite();
+    } catch (err) {
+      setUploadError(
+        err.response?.data?.error || "Could not upload photos. Please try again."
+      );
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleDeletePhoto(mediaId) {
+    if (!site) return;
+    setUploadError("");
+    setUploadSuccess("");
+    setDeletingPhotoId(mediaId);
+    try {
+      await deleteSitePhoto(site.id, mediaId);
+      setLightboxIndex(null);
+      setUploadSuccess("Photo deleted.");
+      await loadSite();
+    } catch (err) {
+      setUploadError(
+        err.response?.data?.error || "Could not delete photo. Please try again."
+      );
+    } finally {
+      setDeletingPhotoId(null);
+    }
+  }
 
   if (loading) {
     return (
@@ -191,7 +262,202 @@ export default function SiteDetail() {
             </a>
           </div>
         )}
+
+        <hr className="my-4" />
+
+        <section aria-labelledby="photo-gallery-heading">
+          <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <h2
+              id="photo-gallery-heading"
+              className="h5 fw-bold mb-0"
+              style={{ color: "var(--deep-brown)" }}
+            >
+              Photo Gallery ({photos.length}/5)
+            </h2>
+          </div>
+
+          {uploadSuccess && (
+            <div className="alert alert-success py-2 px-3 small" role="status">
+              {uploadSuccess}
+            </div>
+          )}
+
+          {uploadError && (
+            <div className="alert alert-danger py-2 px-3 small" role="alert">
+              {uploadError}
+            </div>
+          )}
+
+          {photos.length === 0 ? (
+            <p className="text-muted mb-3">No photos have been added for this site yet.</p>
+          ) : (
+            <div className="row g-3 mb-3">
+              {photos.map((photo, index) => (
+                <div className="col-6 col-md-4 col-lg-3" key={photo.id}>
+                  <div
+                    className="card h-100 overflow-hidden"
+                    style={{
+                      borderColor: photo.is_cover
+                        ? "var(--heritage-gold)"
+                        : "var(--border-gray)",
+                      borderWidth: photo.is_cover ? "2px" : "1px",
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="btn p-0 border-0 text-start position-relative"
+                      onClick={() => setLightboxIndex(index)}
+                      aria-label={`View photo ${index + 1}`}
+                    >
+                      <AuthImage
+                        url={photo.url}
+                        alt={photo.title_en || `${site.name_en} photo ${index + 1}`}
+                        requiresAuth={
+                          site.status !== "approved" || photo.status === "rejected"
+                        }
+                        className="w-100"
+                        style={{ height: "160px", objectFit: "cover" }}
+                      />
+                      {photo.is_cover && (
+                        <span
+                          className="badge position-absolute top-0 start-0 m-2"
+                          style={{
+                            backgroundColor: "var(--heritage-gold)",
+                            color: "var(--deep-brown)",
+                          }}
+                        >
+                          Cover
+                        </span>
+                      )}
+                      {canManagePhotos && photo.status !== "approved" && (
+                        <span
+                          className={`status-badge status-badge-${photo.status} position-absolute bottom-0 end-0 m-2`}
+                          style={{ fontSize: "12px", padding: "0.15rem 0.5rem" }}
+                        >
+                          {photo.status}
+                        </span>
+                      )}
+                    </button>
+
+                    {canManagePhotos && (
+                      <div className="card-footer bg-white py-2 px-2 d-flex justify-content-end">
+                        <button
+                          type="button"
+                          className="btn btn-outline-danger btn-sm"
+                          disabled={deletingPhotoId === photo.id}
+                          onClick={() => handleDeletePhoto(photo.id)}
+                        >
+                          {deletingPhotoId === photo.id ? "Deleting..." : "Delete"}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {canManagePhotos && photos.length < 5 && (
+            <div className="mt-3">
+              <SitePhotoUpload
+                selectedFiles={newPhotos}
+                onChange={(nextFiles) => {
+                  setNewPhotos(nextFiles);
+                  setUploadError("");
+                }}
+                existingCount={photos.length}
+                disabled={uploading}
+              />
+              {newPhotos.length > 0 && (
+                <div className="mt-2">
+                  <button
+                    type="button"
+                    className="btn heritage-btn-primary btn-sm"
+                    disabled={uploading}
+                    onClick={handleUploadMore}
+                  >
+                    {uploading
+                      ? "Uploading..."
+                      : `Upload ${newPhotos.length} Photo${newPhotos.length === 1 ? "" : "s"}`}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
       </article>
+
+      {lightboxIndex !== null && photos[lightboxIndex] && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Photo lightbox"
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+          style={{
+            backgroundColor: "rgba(59, 42, 32, 0.88)",
+            zIndex: 1050,
+          }}
+          onClick={() => setLightboxIndex(null)}
+        >
+          <div
+            className="position-relative bg-white rounded-3 p-2 p-md-3 shadow-lg"
+            style={{ maxWidth: "900px", width: "100%" }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="d-flex justify-content-between align-items-center mb-2">
+              <span className="small fw-semibold" style={{ color: "var(--deep-brown)" }}>
+                Photo {lightboxIndex + 1} of {photos.length}
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm heritage-btn-secondary"
+                onClick={() => setLightboxIndex(null)}
+              >
+                Close
+              </button>
+            </div>
+
+            <AuthImage
+              url={photos[lightboxIndex].url}
+              alt={
+                photos[lightboxIndex].title_en ||
+                `${site.name_en} photo ${lightboxIndex + 1}`
+              }
+              requiresAuth={
+                site.status !== "approved" ||
+                photos[lightboxIndex].status === "rejected"
+              }
+              className="w-100 rounded-2"
+              style={{ maxHeight: "72vh", objectFit: "contain", backgroundColor: "#faf5ec" }}
+            />
+
+            {photos.length > 1 && (
+              <div className="d-flex justify-content-between mt-2">
+                <button
+                  type="button"
+                  className="btn btn-sm heritage-btn-secondary"
+                  onClick={() =>
+                    setLightboxIndex(
+                      (lightboxIndex - 1 + photos.length) % photos.length
+                    )
+                  }
+                >
+                  &larr; Previous
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm heritage-btn-primary"
+                  onClick={() =>
+                    setLightboxIndex((lightboxIndex + 1) % photos.length)
+                  }
+                >
+                  Next &rarr;
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </main>
   );
 }

@@ -1,6 +1,12 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { createSite, getCategories, getDistricts } from "../services/api";
+import SitePhotoUpload from "../components/SitePhotoUpload";
+import {
+  createSite,
+  getCategories,
+  getDistricts,
+  uploadSitePhotos,
+} from "../services/api";
 
 const INITIAL_FORM = {
   name_en: "",
@@ -29,6 +35,9 @@ export default function AddSite() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [submitError, setSubmitError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [selectedPhotos, setSelectedPhotos] = useState([]);
+  const [photoError, setPhotoError] = useState("");
+  const [createdSite, setCreatedSite] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -93,35 +102,62 @@ export default function AddSite() {
   async function handleSubmit(event) {
     event.preventDefault();
     setSubmitError("");
+    setPhotoError("");
 
-    const clientErrors = validateForm();
-    if (Object.keys(clientErrors).length > 0) {
-      setFieldErrors(clientErrors);
-      return;
+    let targetSite = createdSite;
+    if (!targetSite) {
+      const clientErrors = validateForm();
+      if (Object.keys(clientErrors).length > 0) {
+        setFieldErrors(clientErrors);
+        return;
+      }
     }
 
     setSubmitting(true);
     try {
-      const payload = {
-        name_en: form.name_en.trim(),
-        name_kn: form.name_kn.trim() || null,
-        district: Number(form.district),
-        category: Number(form.category),
-        description_en: form.description_en.trim(),
-        description_kn: form.description_kn.trim() || null,
-        history_en: form.history_en.trim() || null,
-        history_kn: form.history_kn.trim() || null,
-        era_or_year: form.era_or_year.trim() || null,
-        address: form.address.trim() || null,
-        latitude: form.latitude === "" ? null : Number(form.latitude),
-        longitude: form.longitude === "" ? null : Number(form.longitude),
-        maps_link: form.maps_link.trim() || null,
-        is_famous: form.is_famous,
-      };
-      const data = await createSite(payload);
+      if (!targetSite) {
+        const payload = {
+          name_en: form.name_en.trim(),
+          name_kn: form.name_kn.trim() || null,
+          district: Number(form.district),
+          category: Number(form.category),
+          description_en: form.description_en.trim(),
+          description_kn: form.description_kn.trim() || null,
+          history_en: form.history_en.trim() || null,
+          history_kn: form.history_kn.trim() || null,
+          era_or_year: form.era_or_year.trim() || null,
+          address: form.address.trim() || null,
+          latitude: form.latitude === "" ? null : Number(form.latitude),
+          longitude: form.longitude === "" ? null : Number(form.longitude),
+          maps_link: form.maps_link.trim() || null,
+          is_famous: form.is_famous,
+        };
+        const data = await createSite(payload);
+        targetSite = data.site;
+        setCreatedSite(targetSite);
+      }
+
+      if (selectedPhotos.length > 0) {
+        try {
+          await uploadSitePhotos(
+            targetSite.id,
+            selectedPhotos.map((item) => item.file)
+          );
+        } catch (uploadErr) {
+          setPhotoError(
+            uploadErr.response?.data?.error ||
+              "Site was saved, but photo upload failed. You can retry or continue."
+          );
+          return;
+        }
+      }
+
       navigate("/my-submissions", {
         state: {
-          successMessage: `"${data.site.name_en}" was submitted and is now pending admin review.`,
+          successMessage:
+            selectedPhotos.length > 0
+              ? `"${targetSite.name_en}" and ${selectedPhotos.length} photo(s) were submitted and are pending admin review.`
+              : `"${targetSite.name_en}" was submitted and is now pending admin review.`,
         },
       });
     } catch (err) {
@@ -433,7 +469,26 @@ export default function AddSite() {
                       </label>
                     </div>
                   </div>
+
+                  <div className="col-12 mt-2">
+                    <SitePhotoUpload
+                      selectedFiles={selectedPhotos}
+                      onChange={(nextFiles) => {
+                        setSelectedPhotos(nextFiles);
+                        setPhotoError("");
+                      }}
+                      error={photoError}
+                      disabled={submitting}
+                    />
+                  </div>
                 </div>
+
+                {createdSite && (
+                  <div className="alert alert-warning mt-3 mb-0" role="status">
+                    Site <strong>{createdSite.name_en}</strong> is already saved.
+                    Fix or remove the failing photo(s) above and click Retry, or skip photos to continue.
+                  </div>
+                )}
 
                 <div className="d-flex flex-wrap gap-2 mt-4">
                   <button
@@ -441,15 +496,36 @@ export default function AddSite() {
                     className="btn heritage-btn-primary"
                     disabled={submitting}
                   >
-                    {submitting ? "Submitting..." : "Submit Heritage Site"}
+                    {submitting
+                      ? "Submitting..."
+                      : createdSite
+                        ? "Retry Photo Upload"
+                        : "Submit Heritage Site"}
                   </button>
-                  <button
-                    type="button"
-                    className="btn heritage-btn-secondary"
-                    onClick={() => navigate("/sites")}
-                  >
-                    Cancel
-                  </button>
+                  {createdSite ? (
+                    <button
+                      type="button"
+                      className="btn heritage-btn-secondary"
+                      disabled={submitting}
+                      onClick={() =>
+                        navigate("/my-submissions", {
+                          state: {
+                            successMessage: `"${createdSite.name_en}" was submitted and is now pending admin review.`,
+                          },
+                        })
+                      }
+                    >
+                      Skip Photos &amp; Continue
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn heritage-btn-secondary"
+                      onClick={() => navigate("/sites")}
+                    >
+                      Cancel
+                    </button>
+                  )}
                 </div>
               </form>
             )}
