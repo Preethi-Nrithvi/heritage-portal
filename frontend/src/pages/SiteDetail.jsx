@@ -48,8 +48,10 @@ export default function SiteDetail() {
   }, [loadSite]);
 
   const photos = site?.photos || [];
+  const activePhotosCount = photos.filter((p) => p.status !== "rejected").length;
+  const isOwner = Boolean(user && site && site.submitted_by === user.id);
   const canManagePhotos = Boolean(
-    user && site && (user.role === "admin" || site.submitted_by === user.id)
+    user && site && (user.role === "admin" || isOwner)
   );
 
   useEffect(() => {
@@ -291,7 +293,7 @@ export default function SiteDetail() {
               className="h5 fw-bold mb-0"
               style={{ color: "var(--deep-brown)" }}
             >
-              Photo Gallery ({photos.length}/5)
+              Photo Gallery ({activePhotosCount}/5)
             </h2>
           </div>
 
@@ -332,7 +334,8 @@ export default function SiteDetail() {
                         url={photo.url}
                         alt={photo.title_en || `${site.name_en} photo ${index + 1}`}
                         requiresAuth={
-                          site.status !== "approved" || photo.status === "rejected"
+                          site.status !== "approved" ||
+                          (photo.status !== undefined && photo.status !== "approved")
                         }
                         className="w-100"
                         style={{ height: "160px", objectFit: "cover" }}
@@ -348,15 +351,23 @@ export default function SiteDetail() {
                           Cover
                         </span>
                       )}
-                      {canManagePhotos && photo.status !== "approved" && (
+                      {canManagePhotos && photo.status && photo.status !== "approved" && (
                         <span
                           className={`status-badge status-badge-${photo.status} position-absolute bottom-0 end-0 m-2`}
                           style={{ fontSize: "12px", padding: "0.15rem 0.5rem" }}
                         >
-                          {photo.status}
+                          {photo.status === "pending"
+                            ? "Awaiting approval"
+                            : photo.status}
                         </span>
                       )}
                     </button>
+
+                    {canManagePhotos && photo.status === "rejected" && photo.reject_reason && (
+                      <div className="px-2 py-2 bg-light border-top small text-danger">
+                        <strong>Reason:</strong> {photo.reject_reason}
+                      </div>
+                    )}
 
                     {canManagePhotos && (
                       <div className="card-footer bg-white py-2 px-2 d-flex justify-content-end">
@@ -376,15 +387,20 @@ export default function SiteDetail() {
             </div>
           )}
 
-          {canManagePhotos && photos.length < 5 && (
+          {canManagePhotos && activePhotosCount < 5 && (
             <div className="mt-3">
+              {site.status === "approved" && isOwner && user?.role !== "admin" && (
+                <p className="small text-muted mb-2">
+                  New photos need admin approval before they appear publicly.
+                </p>
+              )}
               <SitePhotoUpload
                 selectedFiles={newPhotos}
                 onChange={(nextFiles) => {
                   setNewPhotos(nextFiles);
                   setUploadError("");
                 }}
-                existingCount={photos.length}
+                existingCount={activePhotosCount}
                 disabled={uploading}
               />
               {newPhotos.length > 0 && (
@@ -444,7 +460,8 @@ export default function SiteDetail() {
               }
               requiresAuth={
                 site.status !== "approved" ||
-                photos[lightboxIndex].status === "rejected"
+                (photos[lightboxIndex].status !== undefined &&
+                  photos[lightboxIndex].status !== "approved")
               }
               className="w-100 rounded-2"
               style={{ maxHeight: "72vh", objectFit: "contain", backgroundColor: "#faf5ec" }}

@@ -188,6 +188,29 @@ export async function deleteAdminSite(siteId) {
   return response.data;
 }
 
+export async function getAdminPhotos({
+  status = "pending",
+  page = 1,
+  perPage = 12,
+} = {}) {
+  const response = await api.get("/api/admin/photos", {
+    params: { status, page, per_page: perPage },
+  });
+  return response.data;
+}
+
+export async function approveAdminPhoto(mediaId) {
+  const response = await api.post(`/api/admin/photos/${mediaId}/approve`);
+  return response.data;
+}
+
+export async function rejectAdminPhoto(mediaId, reason) {
+  const response = await api.post(`/api/admin/photos/${mediaId}/reject`, {
+    reason,
+  });
+  return response.data;
+}
+
 export async function getEvents({
   month = "",
   district = "",

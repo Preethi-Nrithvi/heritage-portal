@@ -2,9 +2,12 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import AuthImage from "../components/AuthImage";
 import {
+  approveAdminPhoto,
   approveAdminSite,
   deleteAdminSite,
+  getAdminPhotos,
   getAdminSites,
+  rejectAdminPhoto,
   rejectAdminSite,
 } from "../services/api";
 
@@ -12,6 +15,7 @@ const STATUS_TABS = [
   { key: "pending", label: "Pending" },
   { key: "approved", label: "Approved" },
   { key: "rejected", label: "Rejected" },
+  { key: "photos", label: "Photo requests" },
 ];
 
 const EMPTY_MESSAGES = {
@@ -50,6 +54,18 @@ export default function AdminQueue() {
   const [confirmingReject, setConfirmingReject] = useState(false);
   const [deleteConfirmSiteId, setDeleteConfirmSiteId] = useState(null);
 
+  const [photos, setPhotos] = useState([]);
+  const [photoPage, setPhotoPage] = useState(1);
+  const [photoPages, setPhotoPages] = useState(0);
+  const [photoTotal, setPhotoTotal] = useState(0);
+  const [photoLoading, setPhotoLoading] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  const [photoSubmittingId, setPhotoSubmittingId] = useState(null);
+  const [photoRejectTargetId, setPhotoRejectTargetId] = useState(null);
+  const [photoRejectReason, setPhotoRejectReason] = useState("");
+  const [photoRejectValidationError, setPhotoRejectValidationError] =
+    useState("");
+
   const fetchQueue = useCallback(async (statusToLoad, pageToLoad) => {
     setLoading(true);
     setError("");
@@ -77,9 +93,39 @@ export default function AdminQueue() {
     }
   }, []);
 
+  const fetchPhotoQueue = useCallback(async (pageToLoad) => {
+    setPhotoLoading(true);
+    setPhotoError("");
+    try {
+      const data = await getAdminPhotos({
+        status: "pending",
+        page: pageToLoad,
+        perPage: 12,
+      });
+      setPhotos(data.items || []);
+      setPhotoTotal(data.total || 0);
+      setPhotoPages(data.pages || 0);
+    } catch (err) {
+      setPhotoError(
+        err.response?.data?.error || "Unable to load pending photo requests."
+      );
+      setPhotos([]);
+    } finally {
+      setPhotoLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    fetchQueue(activeStatus, page);
-  }, [activeStatus, page, fetchQueue]);
+    if (activeStatus === "photos") {
+      fetchPhotoQueue(photoPage);
+    } else {
+      fetchQueue(activeStatus, page);
+    }
+  }, [activeStatus, page, photoPage, fetchQueue, fetchPhotoQueue]);
+
+  useEffect(() => {
+    fetchPhotoQueue(1);
+  }, [fetchPhotoQueue]);
 
   function resetRejectBox() {
     setRejectTargetId(null);
@@ -88,15 +134,23 @@ export default function AdminQueue() {
     setConfirmingReject(false);
   }
 
+  function resetPhotoRejectBox() {
+    setPhotoRejectTargetId(null);
+    setPhotoRejectReason("");
+    setPhotoRejectValidationError("");
+  }
+
   function handleTabChange(nextStatus) {
     if (nextStatus === activeStatus) return;
     setActiveStatus(nextStatus);
     setPage(1);
+    setPhotoPage(1);
     setSelectedSite(null);
     setActionMessage("");
     setActionError("");
     setDeleteConfirmSiteId(null);
     resetRejectBox();
+    resetPhotoRejectBox();
   }
 
   function openRejectBox(site) {
@@ -131,13 +185,77 @@ export default function AdminQueue() {
     try {
       const data = await approveAdminSite(site.id);
       setActionMessage(data.message || `"${site.name_en}" has been approved.`);
-      await fetchQueue(activeStatus, page);
+      await Promise.all([fetchQueue(activeStatus, page), fetchPhotoQueue(1)]);
     } catch (err) {
       setActionError(
         err.response?.data?.error || "Could not approve this site."
       );
     } finally {
       setSubmittingId(null);
+    }
+  }
+
+  async function handleApprovePhoto(photo) {
+    setPhotoSubmittingId(photo.id);
+    setActionMessage("");
+    setActionError("");
+    resetPhotoRejectBox();
+    try {
+      const data = await approveAdminPhoto(photo.id);
+      setActionMessage(
+        data.message || `Photo for "${photo.site_name}" has been approved.`
+      );
+      if (photos.length === 1 && photoPage > 1) {
+        setPhotoPage((p) => Math.max(1, p - 1));
+      } else {
+        await fetchPhotoQueue(photoPage);
+      }
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not approve this photo."
+      );
+    } finally {
+      setPhotoSubmittingId(null);
+    }
+  }
+
+  function openPhotoRejectBox(photo) {
+    setPhotoRejectTargetId(photo.id);
+    setPhotoRejectReason("");
+    setPhotoRejectValidationError("");
+    setActionError("");
+  }
+
+  async function handleConfirmRejectPhoto(e, photo) {
+    e.preventDefault();
+    const trimmed = photoRejectReason.trim();
+    if (!trimmed || trimmed.length > 500) {
+      setPhotoRejectValidationError(
+        "Please enter a rejection reason between 1 and 500 characters."
+      );
+      return;
+    }
+
+    setPhotoSubmittingId(photo.id);
+    setActionMessage("");
+    setActionError("");
+    try {
+      const data = await rejectAdminPhoto(photo.id, trimmed);
+      setActionMessage(
+        data.message || `Photo for "${photo.site_name}" has been rejected.`
+      );
+      resetPhotoRejectBox();
+      if (photos.length === 1 && photoPage > 1) {
+        setPhotoPage((p) => Math.max(1, p - 1));
+      } else {
+        await fetchPhotoQueue(photoPage);
+      }
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not reject this photo."
+      );
+    } finally {
+      setPhotoSubmittingId(null);
     }
   }
 
@@ -161,6 +279,70 @@ export default function AdminQueue() {
       );
     } finally {
       setSubmittingId(null);
+    }
+  }
+
+  async function handleApprovePhoto(photo) {
+    setPhotoSubmittingId(photo.id);
+    setActionMessage("");
+    setActionError("");
+    resetPhotoRejectBox();
+    try {
+      const data = await approveAdminPhoto(photo.id);
+      setActionMessage(
+        data.message || `Photo for "${photo.site_name}" has been approved.`
+      );
+      if (photos.length === 1 && photoPage > 1) {
+        setPhotoPage((p) => Math.max(1, p - 1));
+      } else {
+        await fetchPhotoQueue(photoPage);
+      }
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not approve this photo."
+      );
+    } finally {
+      setPhotoSubmittingId(null);
+    }
+  }
+
+  function openPhotoRejectBox(photo) {
+    setPhotoRejectTargetId(photo.id);
+    setPhotoRejectReason("");
+    setPhotoRejectValidationError("");
+    setActionError("");
+  }
+
+  async function handleConfirmRejectPhoto(e, photo) {
+    e.preventDefault();
+    const trimmed = photoRejectReason.trim();
+    if (!trimmed || trimmed.length > 500) {
+      setPhotoRejectValidationError(
+        "Please enter a rejection reason between 1 and 500 characters."
+      );
+      return;
+    }
+
+    setPhotoSubmittingId(photo.id);
+    setActionMessage("");
+    setActionError("");
+    try {
+      const data = await rejectAdminPhoto(photo.id, trimmed);
+      setActionMessage(
+        data.message || `Photo for "${photo.site_name}" has been rejected.`
+      );
+      resetPhotoRejectBox();
+      if (photos.length === 1 && photoPage > 1) {
+        setPhotoPage((p) => Math.max(1, p - 1));
+      } else {
+        await fetchPhotoQueue(photoPage);
+      }
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not reject this photo."
+      );
+    } finally {
+      setPhotoSubmittingId(null);
     }
   }
 
@@ -188,6 +370,70 @@ export default function AdminQueue() {
       );
     } finally {
       setSubmittingId(null);
+    }
+  }
+
+  async function handleApprovePhoto(photo) {
+    setPhotoSubmittingId(photo.id);
+    setActionMessage("");
+    setActionError("");
+    resetPhotoRejectBox();
+    try {
+      const data = await approveAdminPhoto(photo.id);
+      setActionMessage(
+        data.message || `Photo for "${photo.site_name}" has been approved.`
+      );
+      if (photos.length === 1 && photoPage > 1) {
+        setPhotoPage((p) => Math.max(1, p - 1));
+      } else {
+        await fetchPhotoQueue(photoPage);
+      }
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not approve this photo."
+      );
+    } finally {
+      setPhotoSubmittingId(null);
+    }
+  }
+
+  function openPhotoRejectBox(photo) {
+    setPhotoRejectTargetId(photo.id);
+    setPhotoRejectReason("");
+    setPhotoRejectValidationError("");
+    setActionError("");
+  }
+
+  async function handleConfirmRejectPhoto(e, photo) {
+    e.preventDefault();
+    const trimmed = photoRejectReason.trim();
+    if (!trimmed || trimmed.length > 500) {
+      setPhotoRejectValidationError(
+        "Please enter a rejection reason between 1 and 500 characters."
+      );
+      return;
+    }
+
+    setPhotoSubmittingId(photo.id);
+    setActionMessage("");
+    setActionError("");
+    try {
+      const data = await rejectAdminPhoto(photo.id, trimmed);
+      setActionMessage(
+        data.message || `Photo for "${photo.site_name}" has been rejected.`
+      );
+      resetPhotoRejectBox();
+      if (photos.length === 1 && photoPage > 1) {
+        setPhotoPage((p) => Math.max(1, p - 1));
+      } else {
+        await fetchPhotoQueue(photoPage);
+      }
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not reject this photo."
+      );
+    } finally {
+      setPhotoSubmittingId(null);
     }
   }
 
@@ -242,7 +488,11 @@ export default function AdminQueue() {
                 onClick={() => handleTabChange(tab.key)}
               >
                 {tab.label}
-                {isActive && !loading ? ` (${total})` : ""}
+                {tab.key === "photos"
+                  ? ` (${photoTotal})`
+                  : isActive && !loading
+                    ? ` (${total})`
+                    : ""}
               </button>
             </li>
           );
@@ -261,20 +511,225 @@ export default function AdminQueue() {
         </div>
       )}
 
-      {loading && (
+      {activeStatus === "photos" && (
+        <>
+          {photoLoading && (
+            <div className="heritage-card p-5 text-center">
+              <div className="spinner-border text-secondary mb-2" role="status" />
+              <p className="mb-0">Loading pending photo requests...</p>
+            </div>
+          )}
+
+          {!photoLoading && photoError && (
+            <div className="alert alert-danger" role="alert">
+              {photoError}
+            </div>
+          )}
+
+          {!photoLoading && !photoError && photos.length === 0 && (
+            <div className="heritage-card p-5 text-center">
+              <h2 className="h4 mb-2" style={{ color: "var(--deep-brown)" }}>
+                No pending photo requests
+              </h2>
+              <p className="mb-0 text-muted">
+                All contributor-uploaded photos have been reviewed.
+              </p>
+            </div>
+          )}
+
+          {!photoLoading && !photoError && photos.length > 0 && (
+            <>
+              <div className="row g-3">
+                {photos.map((photo) => {
+                  const isSubmittingPhoto = photoSubmittingId === photo.id;
+                  const isRejectingPhoto = photoRejectTargetId === photo.id;
+
+                  return (
+                    <div
+                      className="col-12 col-sm-6 col-md-4 col-lg-3"
+                      key={photo.id}
+                    >
+                      <article className="heritage-card h-100 d-flex flex-column overflow-hidden">
+                        <AuthImage
+                          url={photo.url}
+                          alt={photo.title_en || photo.site_name}
+                          requiresAuth={true}
+                          className="w-100"
+                          style={{
+                            height: "180px",
+                            objectFit: "cover",
+                            borderBottom: "1px solid var(--border-gray)",
+                          }}
+                        />
+
+                        <div className="p-3 d-flex flex-column flex-grow-1">
+                          <h2
+                            className="h6 fw-bold mb-1"
+                            style={{ color: "var(--deep-brown)" }}
+                          >
+                            <Link
+                              to={`/sites/${photo.site_id}`}
+                              className="heritage-link text-decoration-none"
+                            >
+                              {photo.site_name}
+                            </Link>
+                          </h2>
+
+                          <p className="small text-muted mb-3">
+                            By{" "}
+                            <strong>{photo.submitter_name || "Unknown"}</strong>{" "}
+                            &middot; {formatDate(photo.created_at)}
+                          </p>
+
+                          <div className="d-flex gap-2 mt-auto">
+                            <button
+                              type="button"
+                              className="btn btn-sm text-white fw-semibold flex-grow-1"
+                              style={{
+                                backgroundColor: "#2E7D32",
+                                borderRadius: "8px",
+                              }}
+                              disabled={isSubmittingPhoto}
+                              onClick={() => handleApprovePhoto(photo)}
+                            >
+                              {isSubmittingPhoto ? "Approving..." : "Approve"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm text-white fw-semibold flex-grow-1"
+                              style={{
+                                backgroundColor: "#C62828",
+                                borderRadius: "8px",
+                              }}
+                              disabled={isSubmittingPhoto}
+                              onClick={() => openPhotoRejectBox(photo)}
+                            >
+                              Reject
+                            </button>
+                          </div>
+
+                          {isRejectingPhoto && (
+                            <form
+                              onSubmit={(e) =>
+                                handleConfirmRejectPhoto(e, photo)
+                              }
+                              noValidate
+                              className="mt-3 p-2 rounded-3"
+                              style={{
+                                backgroundColor: "var(--cream-bg)",
+                                border: "1px solid var(--border-gray)",
+                              }}
+                            >
+                              <label
+                                htmlFor={`photo-reject-reason-${photo.id}`}
+                                className="form-label small fw-semibold mb-1"
+                                style={{ color: "var(--deep-brown)" }}
+                              >
+                                Rejection Reason (1–500 chars)
+                              </label>
+                              <textarea
+                                id={`photo-reject-reason-${photo.id}`}
+                                rows={2}
+                                maxLength={500}
+                                className={`form-control form-control-sm heritage-input${
+                                  photoRejectValidationError
+                                    ? " is-invalid"
+                                    : ""
+                                }`}
+                                value={photoRejectReason}
+                                onChange={(e) => {
+                                  setPhotoRejectReason(e.target.value);
+                                  if (photoRejectValidationError) {
+                                    setPhotoRejectValidationError("");
+                                  }
+                                }}
+                                placeholder="Why is this photo rejected?"
+                              />
+                              {photoRejectValidationError && (
+                                <div className="invalid-feedback d-block">
+                                  {photoRejectValidationError}
+                                </div>
+                              )}
+                              <div className="d-flex gap-2 mt-2">
+                                <button
+                                  type="submit"
+                                  className="btn btn-sm text-white fw-semibold"
+                                  style={{
+                                    backgroundColor: "#C62828",
+                                    borderRadius: "8px",
+                                  }}
+                                  disabled={isSubmittingPhoto}
+                                >
+                                  {isSubmittingPhoto
+                                    ? "Rejecting..."
+                                    : "Confirm Reject"}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn btn-sm btn-outline-secondary"
+                                  style={{ borderRadius: "8px" }}
+                                  disabled={isSubmittingPhoto}
+                                  onClick={resetPhotoRejectBox}
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                      </article>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {photoPages > 1 && (
+                <nav
+                  className="d-flex justify-content-between align-items-center mt-4"
+                  aria-label="Photo requests pagination"
+                >
+                  <button
+                    type="button"
+                    className="btn heritage-btn-secondary btn-sm"
+                    disabled={photoPage <= 1}
+                    onClick={() => setPhotoPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span className="small text-muted">
+                    Page {photoPage} of {photoPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn heritage-btn-secondary btn-sm"
+                    disabled={photoPage >= photoPages}
+                    onClick={() =>
+                      setPhotoPage((p) => Math.min(photoPages, p + 1))
+                    }
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {activeStatus !== "photos" && loading && (
         <div className="heritage-card p-5 text-center">
           <div className="spinner-border text-secondary mb-2" role="status" />
           <p className="mb-0">Loading {activeStatus} sites...</p>
         </div>
       )}
 
-      {!loading && error && (
+      {activeStatus !== "photos" && !loading && error && (
         <div className="alert alert-danger" role="alert">
           {error}
         </div>
       )}
 
-      {!loading && !error && sites.length === 0 && (
+      {activeStatus !== "photos" && !loading && !error && sites.length === 0 && (
         <div className="heritage-card p-5 text-center">
           <h2 className="h4 mb-2" style={{ color: "var(--deep-brown)" }}>
             {EMPTY_MESSAGES[activeStatus]}
@@ -287,7 +742,7 @@ export default function AdminQueue() {
         </div>
       )}
 
-      {!loading && !error && sites.length > 0 && (
+      {activeStatus !== "photos" && !loading && !error && sites.length > 0 && (
         <div className="row g-4">
           <div className="col-lg-7">
             <div className="d-flex flex-column gap-3">
@@ -312,7 +767,11 @@ export default function AdminQueue() {
                         <AuthImage
                           url={thumb.url}
                           alt={thumb.title_en || site.name_en}
-                          requiresAuth={site.status !== "approved"}
+                          requiresAuth={
+                            site.status !== "approved" ||
+                            (thumb.status !== undefined &&
+                              thumb.status !== "approved")
+                          }
                           className="rounded-3 flex-shrink-0"
                           style={{
                             width: "110px",
@@ -690,7 +1149,11 @@ export default function AdminQueue() {
                           <AuthImage
                             url={photo.url}
                             alt={photo.title_en || selectedSite.name_en}
-                            requiresAuth={selectedSite.status !== "approved"}
+                            requiresAuth={
+                              selectedSite.status !== "approved" ||
+                              (photo.status !== undefined &&
+                                photo.status !== "approved")
+                            }
                             className="img-fluid rounded-3"
                             style={{
                               width: "100%",

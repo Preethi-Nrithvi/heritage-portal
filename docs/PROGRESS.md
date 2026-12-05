@@ -29,6 +29,7 @@
 - [x] **9.** Events and festival calendar (basic)
 - [x] **10.** Homepage and navigation for all six modules
 - [x] **Extra.** Admin delete for heritage sites (DELETE /api/admin/sites/<id> and AdminQueue UI)
+- [x] **Extra.** Photo re-approval workflow for approved sites (pending/approved/rejected media moderation, admin Photo requests queue, and migration 003)
 
 **Stage 1 checkpoint:** [ ] A contributor can submit a site with a photo → admin approves → it shows in search, map, and homepage. Events added by admin are visible. Screenshots taken.
 

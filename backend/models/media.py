@@ -40,9 +40,9 @@ class Media(db.Model):
         server_default=db.func.now(),
     )
 
-    def to_dict(self):
+    def to_dict(self, include_moderation=False):
         """Serialize media record for API responses."""
-        return {
+        data = {
             "id": self.id,
             "parent_type": self.parent_type,
             "parent_id": self.parent_id,
@@ -52,7 +52,11 @@ class Media(db.Model):
             "title_en": self.title_en,
             "title_kn": self.title_kn,
             "is_cover": self.is_cover,
-            "status": self.status,
             "uploaded_by": self.uploaded_by,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
+        if include_moderation:
+            data["status"] = self.status
+            data["reject_reason"] = self.reject_reason
+            data["reviewed_by"] = self.reviewed_by
+        return data

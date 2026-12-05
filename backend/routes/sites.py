@@ -166,7 +166,7 @@ def _is_site_owner_or_admin(site, user):
     return bool(user and (user.role == "admin" or site.submitted_by == user.id))
 
 
-def _fetch_site_photos_map(site_ids, exclude_rejected=True):
+def _fetch_site_photos_map(site_ids, approved_only=True, include_moderation=False):
     """Batch-load site photos keyed by site_id, ordered with cover photo first."""
     if not site_ids:
         return {}
@@ -176,8 +176,8 @@ def _fetch_site_photos_map(site_ids, exclude_rejected=True):
         Media.parent_id.in_(site_ids),
         Media.media_type == "image",
     )
-    if exclude_rejected:
-        query = query.filter(Media.status != "rejected")
+    if approved_only:
+        query = query.filter(Media.status == "approved")
 
     media_rows = query.order_by(
         Media.is_cover.desc(),
@@ -187,7 +187,9 @@ def _fetch_site_photos_map(site_ids, exclude_rejected=True):
 
     photos_map = defaultdict(list)
     for item in media_rows:
-        photos_map[item.parent_id].append(item.to_dict())
+        photos_map[item.parent_id].append(
+            item.to_dict(include_moderation=include_moderation)
+        )
     return photos_map
 
 
@@ -450,7 +452,7 @@ def list_approved_sites():
     items = base_query.offset((page - 1) * per_page).limit(per_page).all()
 
     photos_map = _fetch_site_photos_map(
-        [site.id for site in items], exclude_rejected=True
+        [site.id for site in items], approved_only=True, include_moderation=False
     )
 
     return (
@@ -490,7 +492,7 @@ def list_map_sites():
         .all()
     )
     photos_map = _fetch_site_photos_map(
-        [site.id for site in items], exclude_rejected=True
+        [site.id for site in items], approved_only=True, include_moderation=False
     )
 
     map_items = []
@@ -525,14 +527,14 @@ def list_my_sites():
         .all()
     )
     photos_map = _fetch_site_photos_map(
-        [site.id for site in sites], exclude_rejected=False
+        [site.id for site in sites], approved_only=False, include_moderation=True
     )
     return (
         jsonify(
             {
                 "items": [
                     _serialize_site_with_photos(
-                        site, photos_map.get(site.id, []), list_card=True
+                        site, photos_map.get(site.id, []), list_card=False
                     )
                     for site in sites
                 ]
@@ -556,7 +558,9 @@ def get_site_detail(site_id):
         return jsonify({"error": "Heritage site not found."}), 404
 
     photos_map = _fetch_site_photos_map(
-        [site.id], exclude_rejected=not is_owner_or_admin
+        [site.id],
+        approved_only=not is_owner_or_admin,
+        include_moderation=is_owner_or_admin,
     )
     return (
         jsonify(
@@ -595,10 +599,11 @@ def upload_site_photos(site_id):
     if not uploaded_files:
         return jsonify({"error": "Please select at least one photo to upload."}), 400
 
-    existing_count = Media.query.filter_by(
-        parent_type="site",
-        parent_id=site.id,
-        media_type="image",
+    existing_count = Media.query.filter(
+        Media.parent_type == "site",
+        Media.parent_id == site.id,
+        Media.media_type == "image",
+        Media.status.in_(("pending", "approved")),
     ).count()
 
     if existing_count >= MAX_PHOTOS_PER_SITE:
@@ -641,6 +646,9 @@ def upload_site_photos(site_id):
     sites_upload_dir = os.path.join(current_app.config["UPLOAD_FOLDER"], "sites")
     os.makedirs(sites_upload_dir, exist_ok=True)
 
+    new_status = "approved" if g.current_user.role == "admin" else "pending"
+    reviewed_by = g.current_user.id if new_status == "approved" else None
+
     written_paths = []
     saved_media = []
     try:
@@ -665,8 +673,9 @@ def upload_site_photos(site_id):
                 title_en=title_en,
                 title_kn=title_kn,
                 is_cover=is_cover,
-                status="pending",
+                status=new_status,
                 uploaded_by=g.current_user.id,
+                reviewed_by=reviewed_by,
             )
             db.session.add(media)
             db.session.flush()
@@ -691,8 +700,8 @@ def upload_site_photos(site_id):
                     if len(saved_media) == 1
                     else f"{len(saved_media)} photos uploaded successfully."
                 ),
-                "photo": saved_media[0].to_dict(),
-                "photos": [item.to_dict() for item in saved_media],
+                "photo": saved_media[0].to_dict(include_moderation=True),
+                "photos": [item.to_dict(include_moderation=True) for item in saved_media],
             }
         ),
         201,
@@ -738,6 +747,7 @@ def delete_site_photo(site_id, media_id):
                 Media.parent_id == site.id,
                 Media.media_type == "image",
                 Media.id != media.id,
+                Media.status != "rejected",
             )
             .order_by(Media.created_at.asc(), Media.id.asc())
             .first()
@@ -781,7 +791,7 @@ def serve_uploaded_file(filename):
     if not site:
         return jsonify({"error": "File not found."}), 404
 
-    is_non_approved = site.status != "approved" or media.status == "rejected"
+    is_non_approved = site.status != "approved" or media.status != "approved"
     if is_non_approved:
         user = _get_optional_active_user()
         if not _is_site_owner_or_admin(site, user):
