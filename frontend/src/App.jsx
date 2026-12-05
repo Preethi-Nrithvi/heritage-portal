@@ -1,4 +1,5 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
+import Footer from "./components/Footer";
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
@@ -86,6 +87,7 @@ export default function App() {
               <Route path="*" element={<NotFound />} />
             </Routes>
           </div>
+          <Footer />
         </div>
       </BrowserRouter>
     </AuthProvider>

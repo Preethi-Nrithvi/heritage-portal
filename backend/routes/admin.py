@@ -5,12 +5,15 @@ import math
 from flask import Blueprint, g, jsonify, request
 
 from extensions import db
+from models.event import Event
+from models.media import Media
 from models.moderation_log import ModerationLog
 from models.site import VALID_SITE_STATUSES, Site
 from routes.sites import (
     _clean_optional_text,
     _fetch_site_photos_map,
     _parse_positive_int,
+    _remove_upload_file,
     _serialize_site_with_photos,
 )
 from utils.auth import role_required
@@ -193,3 +196,40 @@ def reject_site(site_id):
         ),
         200,
     )
+
+
+@admin_bp.delete("/sites/<int:site_id>")
+@role_required("admin")
+def delete_site(site_id):
+    """Permanently delete a heritage site, its media rows, and its photo files."""
+    site = db.session.get(Site, site_id)
+    if not site:
+        return jsonify({"error": "Heritage site not found."}), 404
+
+    media_rows = Media.query.filter_by(
+        parent_type="site",
+        parent_id=site.id,
+    ).all()
+    file_paths = [m.file_path for m in media_rows if m.file_path]
+
+    try:
+        site.cover_media_id = None
+        db.session.flush()
+
+        Event.query.filter(Event.site_id == site.id).update(
+            {Event.site_id: None}, synchronize_session=False
+        )
+        Media.query.filter_by(
+            parent_type="site",
+            parent_id=site.id,
+        ).delete(synchronize_session=False)
+        db.session.delete(site)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+    for rel_path in file_paths:
+        _remove_upload_file(rel_path)
+
+    return jsonify({"message": "Heritage site deleted."}), 200

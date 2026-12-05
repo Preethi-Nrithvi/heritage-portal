@@ -183,6 +183,11 @@ export async function rejectAdminSite(siteId, reason) {
   return response.data;
 }
 
+export async function deleteAdminSite(siteId) {
+  const response = await api.delete(`/api/admin/sites/${siteId}`);
+  return response.data;
+}
+
 export async function getEvents({
   month = "",
   district = "",

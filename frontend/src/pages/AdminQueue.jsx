@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import AuthImage from "../components/AuthImage";
 import {
   approveAdminSite,
+  deleteAdminSite,
   getAdminSites,
   rejectAdminSite,
 } from "../services/api";
@@ -47,6 +48,7 @@ export default function AdminQueue() {
   const [rejectReason, setRejectReason] = useState("");
   const [rejectValidationError, setRejectValidationError] = useState("");
   const [confirmingReject, setConfirmingReject] = useState(false);
+  const [deleteConfirmSiteId, setDeleteConfirmSiteId] = useState(null);
 
   const fetchQueue = useCallback(async (statusToLoad, pageToLoad) => {
     setLoading(true);
@@ -93,6 +95,7 @@ export default function AdminQueue() {
     setSelectedSite(null);
     setActionMessage("");
     setActionError("");
+    setDeleteConfirmSiteId(null);
     resetRejectBox();
   }
 
@@ -102,6 +105,7 @@ export default function AdminQueue() {
     setRejectReason("");
     setRejectValidationError("");
     setConfirmingReject(false);
+    setDeleteConfirmSiteId(null);
     setActionError("");
   }
 
@@ -122,6 +126,7 @@ export default function AdminQueue() {
     setSubmittingId(site.id);
     setActionMessage("");
     setActionError("");
+    setDeleteConfirmSiteId(null);
     resetRejectBox();
     try {
       const data = await approveAdminSite(site.id);
@@ -130,6 +135,29 @@ export default function AdminQueue() {
     } catch (err) {
       setActionError(
         err.response?.data?.error || "Could not approve this site."
+      );
+    } finally {
+      setSubmittingId(null);
+    }
+  }
+
+  async function handleConfirmDelete(site) {
+    setSubmittingId(site.id);
+    setActionMessage("");
+    setActionError("");
+    try {
+      const data = await deleteAdminSite(site.id);
+      setDeleteConfirmSiteId(null);
+      resetRejectBox();
+      setActionMessage(data.message || `"${site.name_en}" has been deleted.`);
+      if (sites.length === 1 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+      } else {
+        await fetchQueue(activeStatus, page);
+      }
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not delete this site."
       );
     } finally {
       setSubmittingId(null);
@@ -362,7 +390,10 @@ export default function AdminQueue() {
                           <button
                             type="button"
                             className="btn btn-sm heritage-btn-secondary"
-                            onClick={() => setSelectedSite(site)}
+                            onClick={() => {
+                              setSelectedSite(site);
+                              setDeleteConfirmSiteId(null);
+                            }}
                           >
                             {isSelected ? "Viewing Details" : "View Details"}
                           </button>
@@ -704,6 +735,69 @@ export default function AdminQueue() {
                     </button>
                   </div>
                 )}
+
+                <div className="mt-3 pt-3 border-top">
+                  {deleteConfirmSiteId === selectedSite.id ? (
+                    <div
+                      className="p-3 rounded-3"
+                      style={{
+                        backgroundColor: "#FFF5F5",
+                        border: "1px solid #E57373",
+                      }}
+                    >
+                      <p
+                        className="small fw-semibold mb-3"
+                        style={{ color: "#B71C1C" }}
+                      >
+                        Delete {selectedSite.name_en}? This removes its photos
+                        and cannot be undone.
+                      </p>
+                      <div className="d-flex gap-2">
+                        <button
+                          type="button"
+                          className="btn btn-sm text-white fw-semibold"
+                          style={{
+                            backgroundColor: "#B71C1C",
+                            borderRadius: "8px",
+                          }}
+                          disabled={submittingId === selectedSite.id}
+                          onClick={() => handleConfirmDelete(selectedSite)}
+                        >
+                          {submittingId === selectedSite.id
+                            ? "Deleting..."
+                            : "Confirm"}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm btn-outline-secondary"
+                          style={{ borderRadius: "8px" }}
+                          disabled={submittingId === selectedSite.id}
+                          onClick={() => setDeleteConfirmSiteId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn w-100 fw-semibold"
+                      style={{
+                        color: "#B71C1C",
+                        border: "1.5px solid #B71C1C",
+                        backgroundColor: "transparent",
+                        borderRadius: "8px",
+                      }}
+                      disabled={submittingId === selectedSite.id}
+                      onClick={() => {
+                        setActionError("");
+                        setDeleteConfirmSiteId(selectedSite.id);
+                      }}
+                    >
+                      Delete Site
+                    </button>
+                  )}
+                </div>
               </aside>
             )}
           </div>
