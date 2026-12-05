@@ -10,6 +10,7 @@ import Contact from "./pages/Contact";
 import Feedback from "./pages/Feedback";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
+import MapPage from "./pages/MapPage";
 import MySubmissions from "./pages/MySubmissions";
 import NotFound from "./pages/NotFound";
 import Phrasebook from "./pages/Phrasebook";
@@ -28,6 +29,7 @@ export default function App() {
             <Routes>
               <Route path="/" element={<Home />} />
               <Route path="/sites" element={<Sites />} />
+              <Route path="/map" element={<MapPage />} />
               <Route
                 path="/sites/new"
                 element={

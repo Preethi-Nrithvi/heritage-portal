@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import AuthImage from "../components/AuthImage";
+import SiteLocationMap from "../components/SiteLocationMap";
 import SitePhotoUpload from "../components/SitePhotoUpload";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -261,6 +262,24 @@ export default function SiteDetail() {
               Open in Google Maps
             </a>
           </div>
+        )}
+
+        {site.latitude !== null && site.longitude !== null && (
+          <section className="mt-4" aria-labelledby="site-location-map-heading">
+            <h2
+              id="site-location-map-heading"
+              className="h5 fw-bold mb-2"
+              style={{ color: "var(--deep-brown)" }}
+            >
+              Location Map
+            </h2>
+            <SiteLocationMap
+              latitude={site.latitude}
+              longitude={site.longitude}
+              nameEn={site.name_en}
+              nameKn={site.name_kn}
+            />
+          </section>
         )}
 
         <hr className="my-4" />

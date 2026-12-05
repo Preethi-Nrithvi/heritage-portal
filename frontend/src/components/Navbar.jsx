@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 const NAV_LINKS = [
   { to: "/", label: "Home" },
   { to: "/sites", label: "Heritage Sites" },
+  { to: "/map", label: "Map" },
   { to: "/phrasebook", label: "Phrasebook" },
   { to: "/quiz", label: "Quiz" },
   { to: "/feedback", label: "Feedback" },

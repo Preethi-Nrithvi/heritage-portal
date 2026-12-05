@@ -304,6 +304,149 @@ class SiteIntegrationTests(unittest.TestCase):
         long_q = "a" * 150
         self.assertEqual(self.client.get(f"/api/sites?q={long_q}").status_code, 200)
 
+    def test_create_site_coordinate_validation_and_karnataka_warning(self):
+        _, token = self._create_user_and_token(self.OWNER_EMAIL)
+        district_id, category_id = self._get_first_district_and_category()
+        base_payload = {
+            "name_en": "Coord Test Temple",
+            "district": district_id,
+            "category": category_id,
+            "description_en": "Testing coordinate validation.",
+        }
+
+        # Only latitude provided -> 400
+        only_lat = self.client.post(
+            "/api/sites",
+            headers={"Authorization": f"Bearer {token}"},
+            json={**base_payload, "latitude": 15.335},
+        )
+        self.assertEqual(only_lat.status_code, 400)
+        self.assertIn("longitude", only_lat.get_json()["errors"])
+
+        # Only longitude provided -> 400
+        only_lng = self.client.post(
+            "/api/sites",
+            headers={"Authorization": f"Bearer {token}"},
+            json={**base_payload, "longitude": 76.46},
+        )
+        self.assertEqual(only_lng.status_code, 400)
+        self.assertIn("latitude", only_lng.get_json()["errors"])
+
+        # Out of range, NaN, Infinity, non-number -> 400
+        for bad_lat, bad_lng in [
+            (91.0, 76.0),
+            (-91.0, 76.0),
+            (15.0, 181.0),
+            (15.0, -181.0),
+            ("NaN", 76.0),
+            (15.0, "Infinity"),
+            ("abc", 76.0),
+            (True, 76.0),
+        ]:
+            resp = self.client.post(
+                "/api/sites",
+                headers={"Authorization": f"Bearer {token}"},
+                json={**base_payload, "latitude": bad_lat, "longitude": bad_lng},
+            )
+            self.assertEqual(resp.status_code, 400)
+
+        # Valid coordinates inside Karnataka -> 201 without warning
+        in_ka = self.client.post(
+            "/api/sites",
+            headers={"Authorization": f"Bearer {token}"},
+            json={**base_payload, "latitude": 15.335, "longitude": 76.46},
+        )
+        self.assertEqual(in_ka.status_code, 201)
+        self.assertNotIn("warning", in_ka.get_json())
+
+        # Valid coordinates outside Karnataka -> 201 with warning
+        out_ka = self.client.post(
+            "/api/sites",
+            headers={"Authorization": f"Bearer {token}"},
+            json={**base_payload, "latitude": 28.6139, "longitude": 77.209},
+        )
+        self.assertEqual(out_ka.status_code, 201)
+        self.assertIn("warning", out_ka.get_json())
+
+    def test_map_endpoint_returns_only_approved_sites_with_coordinates_and_filters(self):
+        owner_id, _ = self._create_user_and_token(self.OWNER_EMAIL)
+
+        with self.app.app_context():
+            districts = District.query.order_by(District.id.asc()).limit(2).all()
+            categories = Category.query.order_by(Category.id.asc()).limit(2).all()
+            d1, d2 = districts[0].id, districts[1].id
+            c1, c2 = categories[0].id, categories[1].id
+
+            mapped_1 = Site(
+                name_en="MapTest Hampi",
+                name_kn="ಹಂಪಿ",
+                short_desc_en="Approved with coords.",
+                district_id=d1,
+                category_id=c1,
+                latitude=15.335,
+                longitude=76.46,
+                status="approved",
+                submitted_by=owner_id,
+            )
+            mapped_2 = Site(
+                name_en="MapTest Mysuru",
+                name_kn="ಮೈಸೂರು",
+                short_desc_en="Approved with coords in d2.",
+                district_id=d2,
+                category_id=c2,
+                latitude=12.3052,
+                longitude=76.6552,
+                status="approved",
+                submitted_by=owner_id,
+            )
+            no_coords = Site(
+                name_en="MapTest NoCoords",
+                short_desc_en="Approved without coords.",
+                district_id=d1,
+                category_id=c1,
+                status="approved",
+                submitted_by=owner_id,
+            )
+            pending_mapped = Site(
+                name_en="MapTest Pending",
+                short_desc_en="Pending with coords.",
+                district_id=d1,
+                category_id=c1,
+                latitude=14.0,
+                longitude=75.0,
+                status="pending",
+                submitted_by=owner_id,
+            )
+            db.session.add_all([mapped_1, mapped_2, no_coords, pending_mapped])
+            db.session.commit()
+            m1_id, m2_id, nc_id, pm_id = mapped_1.id, mapped_2.id, no_coords.id, pending_mapped.id
+
+        resp = self.client.get("/api/sites/map")
+        self.assertEqual(resp.status_code, 200)
+        items = resp.get_json()["items"]
+        ids = {item["id"] for item in items}
+        self.assertIn(m1_id, ids)
+        self.assertIn(m2_id, ids)
+        self.assertNotIn(nc_id, ids)
+        self.assertNotIn(pm_id, ids)
+
+        m1_item = next(item for item in items if item["id"] == m1_id)
+        self.assertIn("district_name", m1_item)
+        self.assertIn("category_name", m1_item)
+        self.assertIn("cover_photo_url", m1_item)
+        self.assertAlmostEqual(m1_item["latitude"], 15.335, places=3)
+
+        # Filter by q, district, category
+        filtered = self.client.get(f"/api/sites/map?q=MapTest&district={d1}&category={c1}")
+        self.assertEqual(filtered.status_code, 200)
+        filtered_ids = {item["id"] for item in filtered.get_json()["items"]}
+        self.assertIn(m1_id, filtered_ids)
+        self.assertNotIn(m2_id, filtered_ids)
+
+        # Invalid filter IDs return 400
+        self.assertEqual(self.client.get("/api/sites/map?district=bad").status_code, 400)
+        self.assertEqual(self.client.get("/api/sites/map?category=0").status_code, 400)
+
 
 if __name__ == "__main__":
     unittest.main()

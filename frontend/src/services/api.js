@@ -93,6 +93,27 @@ export async function getSites(optionsOrPage = {}, legacyPerPage = 9) {
   return response.data;
 }
 
+export async function getMapSites({
+  q = "",
+  district = "",
+  category = "",
+} = {}) {
+  const params = {};
+  const trimmedQ = String(q).trim();
+  if (trimmedQ) {
+    params.q = trimmedQ.slice(0, 100);
+  }
+  if (district) {
+    params.district = district;
+  }
+  if (category) {
+    params.category = category;
+  }
+
+  const response = await api.get("/api/sites/map", { params });
+  return response.data;
+}
+
 export async function getSiteById(siteId) {
   const response = await api.get(`/api/sites/${siteId}`);
   return response.data;

@@ -72,17 +72,76 @@ def _escape_like(value):
 
 def _parse_coordinate(raw_value, min_val, max_val, label, errors):
     """Parse and range-check optional latitude or longitude values."""
-    if raw_value is None or raw_value == "":
+    if raw_value is None:
+        return None
+    if isinstance(raw_value, bool):
+        errors[label] = f"{label.capitalize()} must be a valid number."
+        return None
+    if isinstance(raw_value, str) and not raw_value.strip():
         return None
     try:
         coord = float(raw_value)
     except (TypeError, ValueError):
         errors[label] = f"{label.capitalize()} must be a valid number."
         return None
+    if math.isnan(coord) or math.isinf(coord):
+        errors[label] = f"{label.capitalize()} must be a finite number."
+        return None
     if coord < min_val or coord > max_val:
         errors[label] = f"{label.capitalize()} must be between {min_val} and {max_val}."
         return None
     return round(coord, 6)
+
+
+def _has_coordinate_input(raw_value):
+    """Return True when a coordinate input value is non-empty."""
+    if raw_value is None:
+        return False
+    if isinstance(raw_value, str):
+        return bool(raw_value.strip())
+    return True
+
+
+def _is_within_karnataka(latitude, longitude):
+    """Return True when coordinates fall within Karnataka's approximate bounds."""
+    return 11.5 <= latitude <= 18.5 and 74.0 <= longitude <= 78.6
+
+
+def _apply_approved_site_filters(base_query):
+    """Apply optional q, district, and category query filters to an approved Site query."""
+    district_id, district_error = _parse_optional_filter_id(
+        request.args.get("district"), "District"
+    )
+    if district_error:
+        return None, (jsonify({"error": district_error}), 400)
+
+    category_id, category_error = _parse_optional_filter_id(
+        request.args.get("category"), "Category"
+    )
+    if category_error:
+        return None, (jsonify({"error": category_error}), 400)
+
+    raw_q = request.args.get("q")
+    q = str(raw_q).strip()[:100] if raw_q is not None else ""
+
+    if district_id is not None:
+        base_query = base_query.filter(Site.district_id == district_id)
+
+    if category_id is not None:
+        base_query = base_query.filter(Site.category_id == category_id)
+
+    if q:
+        pattern = f"%{_escape_like(q)}%"
+        base_query = base_query.filter(
+            db.or_(
+                Site.name_en.ilike(pattern, escape="\\"),
+                Site.name_kn.ilike(pattern, escape="\\"),
+                Site.short_desc_en.ilike(pattern, escape="\\"),
+                Site.short_desc_kn.ilike(pattern, escape="\\"),
+            )
+        )
+
+    return base_query, None
 
 
 def _get_optional_active_user():
@@ -318,8 +377,20 @@ def create_site():
         except (TypeError, ValueError):
             errors["category"] = "Category must be a valid ID."
 
-    latitude = _parse_coordinate(data.get("latitude"), -90.0, 90.0, "latitude", errors)
-    longitude = _parse_coordinate(data.get("longitude"), -180.0, 180.0, "longitude", errors)
+    raw_lat = data.get("latitude")
+    raw_lng = data.get("longitude")
+    has_lat = _has_coordinate_input(raw_lat)
+    has_lng = _has_coordinate_input(raw_lng)
+
+    if has_lat != has_lng:
+        msg = "Both latitude and longitude must be provided together."
+        if not has_lat:
+            errors["latitude"] = msg
+        if not has_lng:
+            errors["longitude"] = msg
+
+    latitude = _parse_coordinate(raw_lat, -90.0, 90.0, "latitude", errors)
+    longitude = _parse_coordinate(raw_lng, -180.0, 180.0, "longitude", errors)
 
     if errors:
         return jsonify({"error": "Validation failed.", "errors": errors}), 400
@@ -345,15 +416,17 @@ def create_site():
     db.session.add(site)
     db.session.commit()
 
-    return (
-        jsonify(
-            {
-                "message": "Heritage site submitted for review.",
-                "site": site.to_dict(),
-            }
-        ),
-        201,
-    )
+    response_body = {
+        "message": "Heritage site submitted for review.",
+        "site": site.to_dict(),
+    }
+    if latitude is not None and longitude is not None and not _is_within_karnataka(latitude, longitude):
+        response_body["warning"] = (
+            "The selected coordinates appear to be outside Karnataka "
+            "(expected latitude 11.5 to 18.5, longitude 74.0 to 78.6)."
+        )
+
+    return jsonify(response_body), 201
 
 
 @sites_bp.get("/sites")
@@ -362,39 +435,11 @@ def list_approved_sites():
     page = _parse_positive_int(request.args.get("page"), 1)
     per_page = min(_parse_positive_int(request.args.get("per_page"), 9), 50)
 
-    district_id, district_error = _parse_optional_filter_id(
-        request.args.get("district"), "District"
+    base_query, filter_error = _apply_approved_site_filters(
+        Site.query.filter(Site.status == "approved")
     )
-    if district_error:
-        return jsonify({"error": district_error}), 400
-
-    category_id, category_error = _parse_optional_filter_id(
-        request.args.get("category"), "Category"
-    )
-    if category_error:
-        return jsonify({"error": category_error}), 400
-
-    raw_q = request.args.get("q")
-    q = str(raw_q).strip()[:100] if raw_q is not None else ""
-
-    base_query = Site.query.filter(Site.status == "approved")
-
-    if district_id is not None:
-        base_query = base_query.filter(Site.district_id == district_id)
-
-    if category_id is not None:
-        base_query = base_query.filter(Site.category_id == category_id)
-
-    if q:
-        pattern = f"%{_escape_like(q)}%"
-        base_query = base_query.filter(
-            db.or_(
-                Site.name_en.ilike(pattern, escape="\\"),
-                Site.name_kn.ilike(pattern, escape="\\"),
-                Site.short_desc_en.ilike(pattern, escape="\\"),
-                Site.short_desc_kn.ilike(pattern, escape="\\"),
-            )
-        )
+    if filter_error:
+        return filter_error
 
     base_query = base_query.order_by(
         Site.created_at.desc(),
@@ -425,6 +470,49 @@ def list_approved_sites():
         ),
         200,
     )
+
+
+@sites_bp.get("/sites/map")
+def list_map_sites():
+    """Return approved sites with coordinates for map display (capped at 500)."""
+    base_query = Site.query.filter(
+        Site.status == "approved",
+        Site.latitude.isnot(None),
+        Site.longitude.isnot(None),
+    )
+    filtered_query, filter_error = _apply_approved_site_filters(base_query)
+    if filter_error:
+        return filter_error
+
+    items = (
+        filtered_query.order_by(Site.created_at.desc(), Site.id.desc())
+        .limit(500)
+        .all()
+    )
+    photos_map = _fetch_site_photos_map(
+        [site.id for site in items], exclude_rejected=True
+    )
+
+    map_items = []
+    for site in items:
+        photos = photos_map.get(site.id, [])
+        cover_url = photos[0]["url"] if photos else None
+        map_items.append(
+            {
+                "id": site.id,
+                "name_en": site.name_en,
+                "name_kn": site.name_kn,
+                "latitude": float(site.latitude),
+                "longitude": float(site.longitude),
+                "district_name": site.district.name_en if site.district else None,
+                "district_name_kn": site.district.name_kn if site.district else None,
+                "category_name": site.category.name_en if site.category else None,
+                "category_name_kn": site.category.name_kn if site.category else None,
+                "cover_photo_url": cover_url,
+            }
+        )
+
+    return jsonify({"items": map_items}), 200
 
 
 @sites_bp.get("/sites/mine")

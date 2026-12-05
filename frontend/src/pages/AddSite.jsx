@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import LocationPickerMap from "../components/LocationPickerMap";
 import SitePhotoUpload from "../components/SitePhotoUpload";
 import {
   createSite,
@@ -7,6 +8,7 @@ import {
   getDistricts,
   uploadSitePhotos,
 } from "../services/api";
+import { isWithinKarnataka } from "../utils/leafletSetup";
 
 const INITIAL_FORM = {
   name_en: "",
@@ -38,6 +40,7 @@ export default function AddSite() {
   const [selectedPhotos, setSelectedPhotos] = useState([]);
   const [photoError, setPhotoError] = useState("");
   const [createdSite, setCreatedSite] = useState(null);
+  const [serverWarning, setServerWarning] = useState("");
 
   useEffect(() => {
     let active = true;
@@ -82,6 +85,19 @@ export default function AddSite() {
     }
   }
 
+  function handleMapSelect(lat, lng) {
+    setForm((prev) => ({
+      ...prev,
+      latitude: String(lat),
+      longitude: String(lng),
+    }));
+    setFieldErrors((prev) => ({
+      ...prev,
+      latitude: undefined,
+      longitude: undefined,
+    }));
+  }
+
   function validateForm() {
     const errors = {};
     if (!form.name_en.trim()) {
@@ -96,6 +112,24 @@ export default function AddSite() {
     if (!form.description_en.trim()) {
       errors.description_en = "Short description in English is required.";
     }
+
+    const hasLat = String(form.latitude).trim() !== "";
+    const hasLng = String(form.longitude).trim() !== "";
+    if (hasLat !== hasLng) {
+      const msg = "Both latitude and longitude must be provided together.";
+      if (!hasLat) errors.latitude = msg;
+      if (!hasLng) errors.longitude = msg;
+    } else if (hasLat && hasLng) {
+      const latNum = Number(form.latitude);
+      const lngNum = Number(form.longitude);
+      if (!Number.isFinite(latNum) || latNum < -90 || latNum > 90) {
+        errors.latitude = "Latitude must be a number between -90 and 90.";
+      }
+      if (!Number.isFinite(lngNum) || lngNum < -180 || lngNum > 180) {
+        errors.longitude = "Longitude must be a number between -180 and 180.";
+      }
+    }
+
     return errors;
   }
 
@@ -105,6 +139,7 @@ export default function AddSite() {
     setPhotoError("");
 
     let targetSite = createdSite;
+    let siteWarning = serverWarning;
     if (!targetSite) {
       const clientErrors = validateForm();
       if (Object.keys(clientErrors).length > 0) {
@@ -134,7 +169,9 @@ export default function AddSite() {
         };
         const data = await createSite(payload);
         targetSite = data.site;
+        siteWarning = data.warning || "";
         setCreatedSite(targetSite);
+        setServerWarning(siteWarning);
       }
 
       if (selectedPhotos.length > 0) {
@@ -152,12 +189,14 @@ export default function AddSite() {
         }
       }
 
+      const baseSuccess =
+        selectedPhotos.length > 0
+          ? `"${targetSite.name_en}" and ${selectedPhotos.length} photo(s) were submitted and are pending admin review.`
+          : `"${targetSite.name_en}" was submitted and is now pending admin review.`;
+
       navigate("/my-submissions", {
         state: {
-          successMessage:
-            selectedPhotos.length > 0
-              ? `"${targetSite.name_en}" and ${selectedPhotos.length} photo(s) were submitted and are pending admin review.`
-              : `"${targetSite.name_en}" was submitted and is now pending admin review.`,
+          successMessage: siteWarning ? `${baseSuccess} Note: ${siteWarning}` : baseSuccess,
         },
       });
     } catch (err) {
@@ -452,6 +491,58 @@ export default function AddSite() {
                       onChange={handleChange}
                       placeholder="https://maps.google.com/..."
                     />
+                  </div>
+
+                  <div className="col-12">
+                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                      <span className="form-label fw-semibold mb-0">
+                        Pick Location on Map (Optional)
+                      </span>
+                      {(form.latitude !== "" || form.longitude !== "") && (
+                        <button
+                          type="button"
+                          className="btn btn-sm heritage-btn-secondary"
+                          onClick={() => {
+                            setForm((prev) => ({
+                              ...prev,
+                              latitude: "",
+                              longitude: "",
+                            }));
+                            setFieldErrors((prev) => ({
+                              ...prev,
+                              latitude: undefined,
+                              longitude: undefined,
+                            }));
+                          }}
+                        >
+                          Clear Pin
+                        </button>
+                      )}
+                    </div>
+                    <LocationPickerMap
+                      latitude={form.latitude}
+                      longitude={form.longitude}
+                      onSelect={handleMapSelect}
+                    />
+                    <div className="form-text">
+                      Click anywhere on the map to place a pin and fill latitude and longitude.
+                    </div>
+                    {form.latitude !== "" &&
+                      form.longitude !== "" &&
+                      Number.isFinite(Number(form.latitude)) &&
+                      Number.isFinite(Number(form.longitude)) &&
+                      Number(form.latitude) >= -90 &&
+                      Number(form.latitude) <= 90 &&
+                      Number(form.longitude) >= -180 &&
+                      Number(form.longitude) <= 180 &&
+                      !isWithinKarnataka(
+                        Number(form.latitude),
+                        Number(form.longitude)
+                      ) && (
+                        <div className="alert alert-warning py-2 px-3 small mt-2 mb-0" role="status">
+                          Note: These coordinates appear to be outside Karnataka (expected latitude 11.5 to 18.5, longitude 74.0 to 78.6). You can still submit if this is intentional.
+                        </div>
+                      )}
                   </div>
 
                   <div className="col-12">
