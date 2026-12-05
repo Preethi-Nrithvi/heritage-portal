@@ -63,10 +63,33 @@ export async function getCategories(module = "heritage") {
   return response.data;
 }
 
-export async function getSites(page = 1, perPage = 9) {
-  const response = await api.get("/api/sites", {
-    params: { page, per_page: perPage },
-  });
+export async function getSites(optionsOrPage = {}, legacyPerPage = 9) {
+  const options =
+    typeof optionsOrPage === "object" && optionsOrPage !== null
+      ? optionsOrPage
+      : { page: optionsOrPage, perPage: legacyPerPage };
+
+  const {
+    q = "",
+    district = "",
+    category = "",
+    page = 1,
+    perPage = 9,
+  } = options;
+
+  const params = { page, per_page: perPage };
+  const trimmedQ = String(q).trim();
+  if (trimmedQ) {
+    params.q = trimmedQ.slice(0, 100);
+  }
+  if (district) {
+    params.district = district;
+  }
+  if (category) {
+    params.category = category;
+  }
+
+  const response = await api.get("/api/sites", { params });
   return response.data;
 }
 

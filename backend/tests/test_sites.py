@@ -213,6 +213,97 @@ class SiteIntegrationTests(unittest.TestCase):
         self.assertEqual(mine_resp.status_code, 200)
         self.assertEqual(len(mine_resp.get_json()["items"]), 3)
 
+    def test_search_and_filters_on_approved_sites(self):
+        owner_id, _ = self._create_user_and_token(self.OWNER_EMAIL)
+
+        with self.app.app_context():
+            districts = District.query.order_by(District.id.asc()).limit(2).all()
+            categories = Category.query.order_by(Category.id.asc()).limit(2).all()
+            self.assertEqual(len(districts), 2, "At least 2 districts must be seeded.")
+            self.assertEqual(len(categories), 2, "At least 2 categories must be seeded.")
+
+            d1, d2 = districts[0].id, districts[1].id
+            c1, c2 = categories[0].id, categories[1].id
+
+            s1 = Site(
+                name_en="SearchTest Hampi Ruin",
+                name_kn="ಹಂಪಿ ಸ್ಮಾರಕ",
+                short_desc_en="Ancient capital with 100% stone carvings.",
+                short_desc_kn="ವಿಜಯನಗರ ಸಾಮ್ರಾಜ್ಯದ ರಾಜಧಾನಿ.",
+                district_id=d1,
+                category_id=c1,
+                status="approved",
+                submitted_by=owner_id,
+            )
+            s2 = Site(
+                name_en="SearchTest Badami Cave_One",
+                name_kn="ಬದಾಮಿ ಗುಹೆ",
+                short_desc_en="Rock-cut sandstone cave temples.",
+                district_id=d2,
+                category_id=c2,
+                status="approved",
+                submitted_by=owner_id,
+            )
+            s3_pending = Site(
+                name_en="SearchTest Hampi Pending",
+                short_desc_en="Should never appear in public search.",
+                district_id=d1,
+                category_id=c1,
+                status="pending",
+                submitted_by=owner_id,
+            )
+            db.session.add_all([s1, s2, s3_pending])
+            db.session.commit()
+            s1_id, s2_id, s3_id = s1.id, s2.id, s3_pending.id
+
+        # English q search (approved only)
+        resp_en = self.client.get("/api/sites?q=Hampi")
+        self.assertEqual(resp_en.status_code, 200)
+        ids_en = {item["id"] for item in resp_en.get_json()["items"]}
+        self.assertIn(s1_id, ids_en)
+        self.assertNotIn(s2_id, ids_en)
+        self.assertNotIn(s3_id, ids_en)
+
+        # Kannada q search
+        resp_kn = self.client.get("/api/sites?q=ಹಂಪಿ")
+        self.assertEqual(resp_kn.status_code, 200)
+        ids_kn = {item["id"] for item in resp_kn.get_json()["items"]}
+        self.assertIn(s1_id, ids_kn)
+        self.assertNotIn(s2_id, ids_kn)
+
+        # Escaped wildcard characters (% and _) treated as literal text
+        resp_pct = self.client.get("/api/sites?q=100%25")
+        self.assertEqual(resp_pct.status_code, 200)
+        ids_pct = {item["id"] for item in resp_pct.get_json()["items"]}
+        self.assertIn(s1_id, ids_pct)
+        self.assertNotIn(s2_id, ids_pct)
+
+        resp_underscore = self.client.get("/api/sites?q=Cave_One")
+        self.assertEqual(resp_underscore.status_code, 200)
+        ids_underscore = {item["id"] for item in resp_underscore.get_json()["items"]}
+        self.assertIn(s2_id, ids_underscore)
+        self.assertNotIn(s1_id, ids_underscore)
+
+        # Combined AND filters (q + district + category)
+        resp_combo = self.client.get(
+            f"/api/sites?q=SearchTest&district={d1}&category={c1}"
+        )
+        self.assertEqual(resp_combo.status_code, 200)
+        combo_json = resp_combo.get_json()
+        combo_ids = {item["id"] for item in combo_json["items"]}
+        self.assertIn(s1_id, combo_ids)
+        self.assertNotIn(s2_id, combo_ids)
+        self.assertGreaterEqual(combo_json["total"], 1)
+
+        # Invalid district / category returns 400 cleanly, never 500
+        self.assertEqual(self.client.get("/api/sites?district=abc").status_code, 400)
+        self.assertEqual(self.client.get("/api/sites?category=xyz").status_code, 400)
+        self.assertEqual(self.client.get("/api/sites?district=0").status_code, 400)
+
+        # Overly long q (> 100 chars) is trimmed & capped cleanly without 500
+        long_q = "a" * 150
+        self.assertEqual(self.client.get(f"/api/sites?q={long_q}").status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

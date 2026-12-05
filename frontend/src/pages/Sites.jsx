@@ -1,16 +1,81 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getSites, resolveMediaUrl } from "../services/api";
+import {
+  getCategories,
+  getDistricts,
+  getSites,
+  resolveMediaUrl,
+} from "../services/api";
 
 export default function Sites() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const urlQ = searchParams.get("q") || "";
+  const urlDistrict = searchParams.get("district") || "";
+  const urlCategory = searchParams.get("category") || "";
+  const rawPage = Number.parseInt(searchParams.get("page") || "1", 10);
+  const page = Number.isNaN(rawPage) || rawPage < 1 ? 1 : rawPage;
+
+  const [searchInput, setSearchInput] = useState(urlQ);
+  const [districts, setDistricts] = useState([]);
+  const [categories, setCategories] = useState([]);
   const [sites, setSites] = useState([]);
-  const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setSearchInput(urlQ);
+  }, [urlQ]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadFilterOptions() {
+      try {
+        const [distData, catData] = await Promise.all([
+          getDistricts(),
+          getCategories("heritage"),
+        ]);
+        if (!active) return;
+        setDistricts(distData.items || []);
+        setCategories(catData.items || []);
+      } catch {
+        // Dropdowns remain usable with default "All" options if metadata fails
+      }
+    }
+
+    loadFilterOptions();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const trimmed = searchInput.trim().slice(0, 100);
+    if (trimmed === urlQ) return;
+
+    const timer = setTimeout(() => {
+      setSearchParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          if (trimmed) {
+            next.set("q", trimmed);
+          } else {
+            next.delete("q");
+          }
+          next.delete("page");
+          return next;
+        },
+        { replace: true }
+      );
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [searchInput, urlQ, setSearchParams]);
 
   useEffect(() => {
     let active = true;
@@ -19,7 +84,13 @@ export default function Sites() {
       setLoading(true);
       setError("");
       try {
-        const data = await getSites(page, 9);
+        const data = await getSites({
+          q: urlQ,
+          district: urlDistrict,
+          category: urlCategory,
+          page,
+          perPage: 9,
+        });
         if (!active) return;
         setSites(data.items || []);
         setTotalPages(data.pages || 0);
@@ -41,7 +112,40 @@ export default function Sites() {
     return () => {
       active = false;
     };
-  }, [page]);
+  }, [urlQ, urlDistrict, urlCategory, page]);
+
+  function handleFilterChange(key, value) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value) {
+        next.set(key, value);
+      } else {
+        next.delete(key);
+      }
+      next.delete("page");
+      return next;
+    });
+  }
+
+  function handlePageChange(nextPage) {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (nextPage > 1) {
+        next.set("page", String(nextPage));
+      } else {
+        next.delete("page");
+      }
+      return next;
+    });
+  }
+
+  function handleClearFilters() {
+    setSearchInput("");
+    setSearchParams({});
+  }
+
+  const hasActiveFilters = Boolean(urlQ || urlDistrict || urlCategory);
+  const hasAnyInput = Boolean(searchInput.trim() || urlDistrict || urlCategory);
 
   return (
     <main className="container py-4 py-md-5">
@@ -59,6 +163,90 @@ export default function Sites() {
         )}
       </div>
 
+      <section
+        aria-label="Search and filter heritage sites"
+        className="heritage-card p-3 p-md-4 mb-4"
+      >
+        <div className="row g-3 align-items-end">
+          <div className="col-12 col-lg-5">
+            <label
+              htmlFor="sites-search-input"
+              className="form-label fw-semibold"
+              style={{ color: "var(--deep-brown)" }}
+            >
+              Search Sites
+            </label>
+            <input
+              id="sites-search-input"
+              type="search"
+              className="form-control heritage-input kannada-text"
+              placeholder="Search by name, ಕನ್ನಡ ಹೆಸರು, or description..."
+              maxLength={100}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+          </div>
+
+          <div className="col-12 col-sm-6 col-lg-3">
+            <label
+              htmlFor="sites-district-select"
+              className="form-label fw-semibold"
+              style={{ color: "var(--deep-brown)" }}
+            >
+              District
+            </label>
+            <select
+              id="sites-district-select"
+              className="form-select heritage-input"
+              value={urlDistrict}
+              onChange={(e) => handleFilterChange("district", e.target.value)}
+            >
+              <option value="">All Districts</option>
+              {districts.map((dist) => (
+                <option key={dist.id} value={String(dist.id)}>
+                  {dist.name_en}
+                  {dist.name_kn ? ` — ${dist.name_kn}` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="col-12 col-sm-6 col-lg-2">
+            <label
+              htmlFor="sites-category-select"
+              className="form-label fw-semibold"
+              style={{ color: "var(--deep-brown)" }}
+            >
+              Category
+            </label>
+            <select
+              id="sites-category-select"
+              className="form-select heritage-input"
+              value={urlCategory}
+              onChange={(e) => handleFilterChange("category", e.target.value)}
+            >
+              <option value="">All Categories</option>
+              {categories.map((cat) => (
+                <option key={cat.id} value={String(cat.id)}>
+                  {cat.name_en}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="col-12 col-lg-2 d-grid">
+            <button
+              type="button"
+              className="btn heritage-btn-secondary"
+              disabled={!hasAnyInput}
+              onClick={handleClearFilters}
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+      </section>
+
       {loading && (
         <div className="heritage-card p-5 text-center">
           <div className="spinner-border text-secondary mb-2" role="status" />
@@ -74,16 +262,37 @@ export default function Sites() {
 
       {!loading && !error && sites.length === 0 && (
         <div className="heritage-card p-5 text-center">
-          <h2 className="h4 mb-2" style={{ color: "var(--deep-brown)" }}>
-            No Heritage Sites Yet
-          </h2>
-          <p className="mb-3">
-            Approved heritage sites will appear here once reviewed by an administrator.
-          </p>
-          {user && (
-            <Link to="/sites/new" className="btn heritage-btn-primary">
-              Submit the First Site
-            </Link>
+          {hasActiveFilters ? (
+            <>
+              <p className="small text-muted mb-2">0 results</p>
+              <h2 className="h4 mb-2" style={{ color: "var(--deep-brown)" }}>
+                No sites match your search
+              </h2>
+              <p className="mb-3">
+                Try another keyword in English or Kannada, or clear your district and category filters.
+              </p>
+              <button
+                type="button"
+                className="btn heritage-btn-primary"
+                onClick={handleClearFilters}
+              >
+                Clear Filters
+              </button>
+            </>
+          ) : (
+            <>
+              <h2 className="h4 mb-2" style={{ color: "var(--deep-brown)" }}>
+                No Heritage Sites Yet
+              </h2>
+              <p className="mb-3">
+                Approved heritage sites will appear here once reviewed by an administrator.
+              </p>
+              {user && (
+                <Link to="/sites/new" className="btn heritage-btn-primary">
+                  Submit the First Site
+                </Link>
+              )}
+            </>
           )}
         </div>
       )}
@@ -91,7 +300,7 @@ export default function Sites() {
       {!loading && !error && sites.length > 0 && (
         <>
           <p className="small text-muted mb-3">
-            Showing {sites.length} of {total} approved sites
+            {total} {total === 1 ? "result" : "results"}
           </p>
           <div className="row g-4">
             {sites.map((site) => {
@@ -180,7 +389,7 @@ export default function Sites() {
                     type="button"
                     className="btn heritage-btn-secondary btn-sm"
                     disabled={page <= 1}
-                    onClick={() => setPage((prev) => Math.max(1, prev - 1))}
+                    onClick={() => handlePageChange(Math.max(1, page - 1))}
                   >
                     Previous
                   </button>
@@ -195,7 +404,7 @@ export default function Sites() {
                             ? "heritage-btn-primary"
                             : "heritage-btn-secondary"
                         }`}
-                        onClick={() => setPage(pageNum)}
+                        onClick={() => handlePageChange(pageNum)}
                       >
                         {pageNum}
                       </button>
@@ -210,7 +419,7 @@ export default function Sites() {
                     className="btn heritage-btn-secondary btn-sm"
                     disabled={page >= totalPages}
                     onClick={() =>
-                      setPage((prev) => Math.min(totalPages, prev + 1))
+                      handlePageChange(Math.min(totalPages, page + 1))
                     }
                   >
                     Next

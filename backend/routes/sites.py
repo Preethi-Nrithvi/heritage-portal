@@ -49,6 +49,27 @@ def _parse_positive_int(raw_value, default):
         return default
 
 
+def _parse_optional_filter_id(raw_value, label):
+    """Parse an optional positive integer filter ID; return (id, error_message)."""
+    if raw_value is None:
+        return None, None
+    cleaned = str(raw_value).strip()
+    if not cleaned:
+        return None, None
+    try:
+        parsed = int(cleaned)
+    except (TypeError, ValueError):
+        return None, f"{label} must be a valid positive integer."
+    if parsed < 1:
+        return None, f"{label} must be a valid positive integer."
+    return parsed, None
+
+
+def _escape_like(value):
+    """Escape LIKE/ILIKE wildcard characters so they match as literal text."""
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 def _parse_coordinate(raw_value, min_val, max_val, label, errors):
     """Parse and range-check optional latitude or longitude values."""
     if raw_value is None or raw_value == "":
@@ -337,11 +358,45 @@ def create_site():
 
 @sites_bp.get("/sites")
 def list_approved_sites():
-    """Return paginated approved heritage sites with their first approved photo."""
+    """Return paginated approved heritage sites with optional search and filters."""
     page = _parse_positive_int(request.args.get("page"), 1)
     per_page = min(_parse_positive_int(request.args.get("per_page"), 9), 50)
 
-    base_query = Site.query.filter(Site.status == "approved").order_by(
+    district_id, district_error = _parse_optional_filter_id(
+        request.args.get("district"), "District"
+    )
+    if district_error:
+        return jsonify({"error": district_error}), 400
+
+    category_id, category_error = _parse_optional_filter_id(
+        request.args.get("category"), "Category"
+    )
+    if category_error:
+        return jsonify({"error": category_error}), 400
+
+    raw_q = request.args.get("q")
+    q = str(raw_q).strip()[:100] if raw_q is not None else ""
+
+    base_query = Site.query.filter(Site.status == "approved")
+
+    if district_id is not None:
+        base_query = base_query.filter(Site.district_id == district_id)
+
+    if category_id is not None:
+        base_query = base_query.filter(Site.category_id == category_id)
+
+    if q:
+        pattern = f"%{_escape_like(q)}%"
+        base_query = base_query.filter(
+            db.or_(
+                Site.name_en.ilike(pattern, escape="\\"),
+                Site.name_kn.ilike(pattern, escape="\\"),
+                Site.short_desc_en.ilike(pattern, escape="\\"),
+                Site.short_desc_kn.ilike(pattern, escape="\\"),
+            )
+        )
+
+    base_query = base_query.order_by(
         Site.created_at.desc(),
         Site.id.desc(),
     )
