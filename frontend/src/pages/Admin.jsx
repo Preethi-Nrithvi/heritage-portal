@@ -103,6 +103,37 @@ export default function Admin() {
             </div>
           </div>
         </div>
+
+        <div className="col-md-6">
+          <div className="heritage-card p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+              <span
+                className="badge mb-3"
+                style={{
+                  backgroundColor: "var(--heritage-gold)",
+                  color: "var(--deep-brown)",
+                }}
+              >
+                Calendar
+              </span>
+              <h2
+                className="h4 fw-bold mb-2"
+                style={{ color: "var(--deep-brown)" }}
+              >
+                Events &amp; Festival Calendar
+              </h2>
+              <p className="text-muted mb-3">
+                Add, edit, or remove cultural events and festivals across Karnataka.
+              </p>
+            </div>
+
+            <div>
+              <Link to="/admin/events" className="btn heritage-btn-primary">
+                Manage Events
+              </Link>
+            </div>
+          </div>
+        </div>
       </div>
     </main>
   );

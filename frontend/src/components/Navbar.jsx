@@ -6,6 +6,7 @@ const NAV_LINKS = [
   { to: "/", label: "Home" },
   { to: "/sites", label: "Heritage Sites" },
   { to: "/map", label: "Map" },
+  { to: "/events", label: "Events" },
   { to: "/phrasebook", label: "Phrasebook" },
   { to: "/quiz", label: "Quiz" },
   { to: "/feedback", label: "Feedback" },

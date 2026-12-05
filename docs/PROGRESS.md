@@ -1,6 +1,6 @@
 # Karnataka Heritage Portal — Progress Tracker
 
-> Updated: 2026-12-05 (Task 8: interactive map completed)
+> Updated: 2026-12-05 (Task 9: events and festival calendar completed)
 > Source of truth for task status. Update after completing each task.
 
 ---
@@ -26,7 +26,7 @@
 - [x] **6.** Admin approval queue
 - [x] **7.** Basic search and filters
 - [x] **8.** Interactive map
-- [ ] **9.** Events and festival calendar (basic)
+- [x] **9.** Events and festival calendar (basic)
 - [ ] **10.** Homepage and navigation for all six modules
 
 **Stage 1 checkpoint:** [ ] A contributor can submit a site with a photo → admin approves → it shows in search, map, and homepage. Events added by admin are visible. Screenshots taken.

@@ -183,4 +183,49 @@ export async function rejectAdminSite(siteId, reason) {
   return response.data;
 }
 
+export async function getEvents({
+  month = "",
+  district = "",
+  upcoming,
+  festival,
+  page = 1,
+  perPage = 50,
+} = {}) {
+  const params = { page, per_page: perPage };
+  if (month) {
+    params.month = month;
+  }
+  if (district) {
+    params.district = district;
+  }
+  if (upcoming !== undefined && upcoming !== "") {
+    params.upcoming = upcoming;
+  }
+  if (festival !== undefined && festival !== "") {
+    params.festival = festival;
+  }
+  const response = await api.get("/api/events", { params });
+  return response.data;
+}
+
+export async function getEventById(eventId) {
+  const response = await api.get(`/api/events/${eventId}`);
+  return response.data;
+}
+
+export async function createAdminEvent(payload) {
+  const response = await api.post("/api/admin/events", payload);
+  return response.data;
+}
+
+export async function updateAdminEvent(eventId, payload) {
+  const response = await api.put(`/api/admin/events/${eventId}`, payload);
+  return response.data;
+}
+
+export async function deleteAdminEvent(eventId) {
+  const response = await api.delete(`/api/admin/events/${eventId}`);
+  return response.data;
+}
+
 export default api;

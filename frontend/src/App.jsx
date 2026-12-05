@@ -5,8 +5,11 @@ import { AuthProvider } from "./context/AuthContext";
 import About from "./pages/About";
 import AddSite from "./pages/AddSite";
 import Admin from "./pages/Admin";
+import AdminEvents from "./pages/AdminEvents";
 import AdminQueue from "./pages/AdminQueue";
 import Contact from "./pages/Contact";
+import EventDetail from "./pages/EventDetail";
+import Events from "./pages/Events";
 import Feedback from "./pages/Feedback";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
@@ -30,6 +33,8 @@ export default function App() {
               <Route path="/" element={<Home />} />
               <Route path="/sites" element={<Sites />} />
               <Route path="/map" element={<MapPage />} />
+              <Route path="/events" element={<Events />} />
+              <Route path="/events/:id" element={<EventDetail />} />
               <Route
                 path="/sites/new"
                 element={
@@ -62,6 +67,14 @@ export default function App() {
                 element={
                   <ProtectedRoute requiredRole="admin">
                     <AdminQueue />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/admin/events"
+                element={
+                  <ProtectedRoute requiredRole="admin">
+                    <AdminEvents />
                   </ProtectedRoute>
                 }
               />
