@@ -26,7 +26,7 @@ export default function Navbar() {
   }
 
   return (
-    <nav className="navbar navbar-expand-md navbar-dark heritage-navbar">
+    <nav className="navbar navbar-expand-xxl navbar-dark heritage-navbar">
       <div className="container">
         <Link
           className="navbar-brand fw-bold text-white"
@@ -51,7 +51,7 @@ export default function Navbar() {
           className={`collapse navbar-collapse${menuOpen ? " show" : ""}`}
           id="mainNavbar"
         >
-          <ul className="navbar-nav ms-auto align-items-md-center mb-2 mb-md-0">
+          <ul className="navbar-nav ms-auto align-items-xxl-center mb-2 mb-xxl-0">
             {NAV_LINKS.map((item) => (
               <li className="nav-item" key={item.to}>
                 <Link
@@ -97,12 +97,12 @@ export default function Navbar() {
                     My Submissions
                   </Link>
                 </li>
-                <li className="nav-item ms-md-2">
+                <li className="nav-item ms-xxl-2">
                   <span className="nav-link text-white-50">
                     {user.name} ({user.role})
                   </span>
                 </li>
-                <li className="nav-item ms-md-2">
+                <li className="nav-item ms-xxl-2 mt-2 mt-xxl-0">
                   <button
                     type="button"
                     className="btn btn-sm btn-outline-light"
@@ -114,7 +114,7 @@ export default function Navbar() {
               </>
             ) : (
               <>
-                <li className="nav-item ms-md-2">
+                <li className="nav-item ms-xxl-2">
                   <Link
                     className="nav-link text-white"
                     to="/login"
@@ -123,7 +123,7 @@ export default function Navbar() {
                     Login
                   </Link>
                 </li>
-                <li className="nav-item ms-md-1">
+                <li className="nav-item ms-xxl-1 mt-2 mt-xxl-0">
                   <Link
                     className="btn btn-sm"
                     style={{
