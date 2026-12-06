@@ -10,9 +10,7 @@ from flask_cors import CORS
 from routes.admin import admin_bp
 from routes.auth import auth_bp
 from routes.events import events_bp
-from routes.feedback import feedback_bp
 from routes.health import health_bp
-from routes.quiz import quiz_bp
 from routes.sites import sites_bp
 
 
@@ -31,8 +29,6 @@ def create_app(config_class=Config):
 
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
-    app.register_blueprint(feedback_bp)
-    app.register_blueprint(quiz_bp)
     app.register_blueprint(sites_bp)
     app.register_blueprint(events_bp)
     app.register_blueprint(admin_bp)

@@ -8,8 +8,6 @@ const NAV_LINKS = [
   { to: "/map", label: "Map" },
   { to: "/events", label: "Events" },
   { to: "/phrasebook", label: "Phrasebook" },
-  { to: "/quiz", label: "Quiz" },
-  { to: "/feedback", label: "Feedback" },
   { to: "/contact", label: "Contact" },
   { to: "/about", label: "About" },
 ];

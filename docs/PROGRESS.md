@@ -1,6 +1,6 @@
 # Karnataka Heritage Portal — Progress Tracker
 
-> Updated: 2026-12-06 (Phrasebook page completed)
+> Updated: 2026-12-06 (Contact page updated with Google Form feedback; Quiz & separate Feedback page removed)
 > Source of truth for task status. Update after completing each task.
 
 ---
@@ -31,6 +31,7 @@
 - [x] **Extra.** Admin delete for heritage sites (DELETE /api/admin/sites/<id> and AdminQueue UI)
 - [x] **Extra.** Photo re-approval workflow for approved sites (pending/approved/rejected media moderation, admin Photo requests queue, and migration 003)
 - [x] **Extra.** Kannada Phrasebook page (frontend-only in `frontend/src/data/phrases.js` and `frontend/src/pages/Phrasebook.jsx`; removed `phrases_bp` registration from `backend/app.py`)
+- [x] **Extra.** Contact page with placeholder contacts and embedded Google Form feedback (`frontend/src/config/links.js` and `frontend/src/pages/Contact.jsx`; removed separate Feedback page/route and Quiz page/route; Quiz is out of scope and feedback is handled via a Google Form inside the Contact page)
 
 **Stage 1 checkpoint:** [ ] A contributor can submit a site with a photo → admin approves → it shows in search, map, and homepage. Events added by admin are visible. Screenshots taken.
 

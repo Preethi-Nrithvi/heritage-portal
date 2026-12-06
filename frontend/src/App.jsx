@@ -1,4 +1,4 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import Footer from "./components/Footer";
 import Navbar from "./components/Navbar";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -11,14 +11,12 @@ import AdminQueue from "./pages/AdminQueue";
 import Contact from "./pages/Contact";
 import EventDetail from "./pages/EventDetail";
 import Events from "./pages/Events";
-import Feedback from "./pages/Feedback";
 import Home from "./pages/Home";
 import Login from "./pages/Login";
 import MapPage from "./pages/MapPage";
 import MySubmissions from "./pages/MySubmissions";
 import NotFound from "./pages/NotFound";
 import Phrasebook from "./pages/Phrasebook";
-import Quiz from "./pages/Quiz";
 import Register from "./pages/Register";
 import SiteDetail from "./pages/SiteDetail";
 import Sites from "./pages/Sites";
@@ -79,9 +77,9 @@ export default function App() {
                   </ProtectedRoute>
                 }
               />
-              <Route path="/feedback" element={<Feedback />} />
+              <Route path="/feedback" element={<Navigate to="/contact" replace />} />
               <Route path="/contact" element={<Contact />} />
-              <Route path="/quiz" element={<Quiz />} />
+              <Route path="/quiz" element={<Navigate to="/" replace />} />
               <Route path="/phrasebook" element={<Phrasebook />} />
               <Route path="/about" element={<About />} />
               <Route path="*" element={<NotFound />} />

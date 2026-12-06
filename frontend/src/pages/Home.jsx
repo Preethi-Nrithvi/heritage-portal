@@ -28,16 +28,10 @@ const MODULE_LINKS = [
       "Learn useful everyday Kannada phrases for travellers and visitors.",
   },
   {
-    title: "Quiz",
-    to: "/quiz",
+    title: "Contact & Feedback",
+    to: "/contact",
     description:
-      "Test your knowledge of Karnataka's history, monuments, and traditions.",
-  },
-  {
-    title: "Feedback",
-    to: "/feedback",
-    description:
-      "Share suggestions, report corrections, or help improve the portal.",
+      "Find helpful contacts, share suggestions, or help improve the portal.",
   },
 ];
 
