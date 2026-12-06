@@ -6,6 +6,7 @@ import {
   getDistricts,
   getEvents,
   getSites,
+  orderDistrictsStatewideFirst,
   updateAdminEvent,
 } from "../services/api";
 
@@ -68,7 +69,7 @@ export default function AdminEvents() {
           getSites({ page: 1, perPage: 50 }),
         ]);
         if (!active) return;
-        setDistricts(distData.items || []);
+        setDistricts(orderDistrictsStatewideFirst(distData.items || []));
         setSites(siteData.items || []);
       } catch {
         // Form remains usable; validation will catch missing metadata

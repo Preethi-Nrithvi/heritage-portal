@@ -26,6 +26,7 @@ PILLOW_FORMAT_TO_EXT = {
     "PNG": "png",
     "WEBP": "webp",
 }
+STATEWIDE_DISTRICT_NAME = "Karnataka (Statewide)"
 
 Image.MAX_IMAGE_PIXELS = MAX_IMAGE_PIXELS
 
@@ -363,8 +364,14 @@ def create_site():
     else:
         try:
             district_id = int(raw_district)
-            if not db.session.get(District, district_id):
+            district = db.session.get(District, district_id)
+            if not district:
                 errors["district"] = "Selected district was not found."
+            elif district.name_en == STATEWIDE_DISTRICT_NAME:
+                errors["district"] = (
+                    f"{STATEWIDE_DISTRICT_NAME} cannot be selected for a heritage site. "
+                    "Please choose a specific district."
+                )
         except (TypeError, ValueError):
             errors["district"] = "District must be a valid ID."
 

@@ -1,8 +1,23 @@
 import axios from "axios";
 
 export const TOKEN_STORAGE_KEY = "heritage_portal_token";
-export const API_BASE_URL =
-  import.meta.env.VITE_API_URL || "http://127.0.0.1:5000";
+export const STATEWIDE_DISTRICT_NAME = "Karnataka (Statewide)";
+
+export function orderDistrictsStatewideFirst(districts = []) {
+  const statewide = [];
+  const others = [];
+  for (const dist of districts) {
+    if (dist?.name_en === STATEWIDE_DISTRICT_NAME) {
+      statewide.push(dist);
+    } else {
+      others.push(dist);
+    }
+  }
+  return [...statewide, ...others];
+}
+export const API_BASE_URL = (
+  import.meta.env.VITE_API_URL || ""
+).replace(/\/+$/, "");
 
 const api = axios.create({
   baseURL: API_BASE_URL,

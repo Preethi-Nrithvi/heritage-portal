@@ -6,6 +6,7 @@ import {
   createSite,
   getCategories,
   getDistricts,
+  STATEWIDE_DISTRICT_NAME,
   uploadSitePhotos,
 } from "../services/api";
 import { isWithinKarnataka } from "../utils/leafletSetup";
@@ -54,7 +55,11 @@ export default function AddSite() {
           getCategories("heritage"),
         ]);
         if (!active) return;
-        setDistricts(distData.items || []);
+        setDistricts(
+          (distData.items || []).filter(
+            (dist) => dist.name_en !== STATEWIDE_DISTRICT_NAME
+          )
+        );
         setCategories(catData.items || []);
       } catch {
         if (!active) return;

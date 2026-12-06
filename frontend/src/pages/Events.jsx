@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getDistricts, getEvents } from "../services/api";
+import {
+  getDistricts,
+  getEvents,
+  orderDistrictsStatewideFirst,
+} from "../services/api";
 
 function parseLocalDate(isoDate) {
   if (!isoDate || typeof isoDate !== "string") return null;
@@ -119,7 +123,7 @@ export default function Events() {
       try {
         const data = await getDistricts();
         if (active) {
-          setDistricts(data.items || []);
+          setDistricts(orderDistrictsStatewideFirst(data.items || []));
         }
       } catch {
         // Dropdown remains usable with default "All Districts" option
