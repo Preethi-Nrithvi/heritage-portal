@@ -1,12 +1,15 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import LocationPickerMap from "../components/LocationPickerMap";
 import SitePhotoUpload from "../components/SitePhotoUpload";
+import { useAuth } from "../context/AuthContext";
 import {
   createSite,
   getCategories,
   getDistricts,
+  getSiteById,
   STATEWIDE_DISTRICT_NAME,
+  updateSite,
   uploadSitePhotos,
 } from "../services/api";
 import { isWithinKarnataka } from "../utils/leafletSetup";
@@ -29,8 +32,12 @@ const INITIAL_FORM = {
 };
 
 export default function AddSite() {
+  const { id } = useParams();
+  const isEditMode = Boolean(id);
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [form, setForm] = useState(INITIAL_FORM);
+  const [existingSite, setExistingSite] = useState(null);
   const [districts, setDistricts] = useState([]);
   const [categories, setCategories] = useState([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
@@ -50,10 +57,11 @@ export default function AddSite() {
       setLoadingOptions(true);
       setOptionsError("");
       try {
-        const [distData, catData] = await Promise.all([
-          getDistricts(),
-          getCategories("heritage"),
-        ]);
+        const requests = [getDistricts(), getCategories("heritage")];
+        if (isEditMode) {
+          requests.push(getSiteById(id));
+        }
+        const [distData, catData, siteData] = await Promise.all(requests);
         if (!active) return;
         setDistricts(
           (distData.items || []).filter(
@@ -61,10 +69,53 @@ export default function AddSite() {
           )
         );
         setCategories(catData.items || []);
-      } catch {
+
+        if (isEditMode && siteData?.site) {
+          const loadedSite = siteData.site;
+          const canEdit =
+            user &&
+            (user.role === "admin" || loadedSite.submitted_by === user.id);
+          if (!canEdit) {
+            setOptionsError(
+              "You do not have permission to edit this heritage site."
+            );
+            return;
+          }
+          setExistingSite(loadedSite);
+          const source =
+            loadedSite.status === "approved" &&
+            loadedSite.latest_revision?.status === "pending"
+              ? loadedSite.latest_revision
+              : loadedSite;
+          setForm({
+            name_en: source.name_en || "",
+            name_kn: source.name_kn || "",
+            district: source.district_id ? String(source.district_id) : "",
+            category: source.category_id ? String(source.category_id) : "",
+            description_en: source.short_desc_en || source.description_en || "",
+            description_kn: source.short_desc_kn || source.description_kn || "",
+            history_en: source.history_en || "",
+            history_kn: source.history_kn || "",
+            era_or_year: source.era_or_year || "",
+            address: source.address || "",
+            latitude:
+              source.latitude !== null && source.latitude !== undefined
+                ? String(source.latitude)
+                : "",
+            longitude:
+              source.longitude !== null && source.longitude !== undefined
+                ? String(source.longitude)
+                : "",
+            maps_link: source.maps_link || "",
+            is_famous: Boolean(source.is_famous),
+          });
+        }
+      } catch (err) {
         if (!active) return;
         setOptionsError(
-          "Could not load districts and categories. Please refresh the page."
+          err.response?.status === 404
+            ? "Heritage site not found."
+            : "Could not load site details and form options. Please refresh the page."
         );
       } finally {
         if (active) {
@@ -77,7 +128,7 @@ export default function AddSite() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [id, isEditMode, user]);
 
   function handleChange(event) {
     const { name, type, value, checked } = event.target;
@@ -155,23 +206,42 @@ export default function AddSite() {
 
     setSubmitting(true);
     try {
+      const payload = {
+        name_en: form.name_en.trim(),
+        name_kn: form.name_kn.trim() || null,
+        district: Number(form.district),
+        category: Number(form.category),
+        description_en: form.description_en.trim(),
+        description_kn: form.description_kn.trim() || null,
+        history_en: form.history_en.trim() || null,
+        history_kn: form.history_kn.trim() || null,
+        era_or_year: form.era_or_year.trim() || null,
+        address: form.address.trim() || null,
+        latitude: form.latitude === "" ? null : Number(form.latitude),
+        longitude: form.longitude === "" ? null : Number(form.longitude),
+        maps_link: form.maps_link.trim() || null,
+        is_famous: form.is_famous,
+      };
+
+      if (isEditMode) {
+        const data = await updateSite(id, payload);
+        const warningText = data.warning ? ` Note: ${data.warning}` : "";
+        const baseMsg =
+          data.message ||
+          (data.pending_revision
+            ? `Your changes to "${form.name_en.trim()}" were submitted for admin review.`
+            : `"${form.name_en.trim()}" was updated.`);
+        const targetRoute =
+          user?.role === "admin" ? `/sites/${id}` : "/my-submissions";
+        navigate(targetRoute, {
+          state: {
+            successMessage: `${baseMsg}${warningText}`,
+          },
+        });
+        return;
+      }
+
       if (!targetSite) {
-        const payload = {
-          name_en: form.name_en.trim(),
-          name_kn: form.name_kn.trim() || null,
-          district: Number(form.district),
-          category: Number(form.category),
-          description_en: form.description_en.trim(),
-          description_kn: form.description_kn.trim() || null,
-          history_en: form.history_en.trim() || null,
-          history_kn: form.history_kn.trim() || null,
-          era_or_year: form.era_or_year.trim() || null,
-          address: form.address.trim() || null,
-          latitude: form.latitude === "" ? null : Number(form.latitude),
-          longitude: form.longitude === "" ? null : Number(form.longitude),
-          maps_link: form.maps_link.trim() || null,
-          is_famous: form.is_famous,
-        };
         const data = await createSite(payload);
         targetSite = data.site;
         siteWarning = data.warning || "";
@@ -222,10 +292,30 @@ export default function AddSite() {
       <div className="row justify-content-center">
         <div className="col-12 col-lg-9">
           <div className="heritage-card p-4 p-md-5">
-            <h1 className="heritage-heading mb-2">Add Heritage Site</h1>
+            <h1 className="heritage-heading mb-2">
+              {isEditMode ? "Edit Heritage Site" : "Add Heritage Site"}
+            </h1>
             <p className="text-muted mb-4">
-              Share a Karnataka heritage site for community preservation. New submissions are reviewed by an admin before appearing publicly.
+              {isEditMode
+                ? "Update the details for this Karnataka heritage site."
+                : "Share a Karnataka heritage site for community preservation. New submissions are reviewed by an admin before appearing publicly."}
             </p>
+
+            {isEditMode &&
+              existingSite?.status === "approved" &&
+              user?.role !== "admin" && (
+                <div
+                  className="alert mb-4"
+                  role="status"
+                  style={{
+                    backgroundColor: "var(--cream-bg)",
+                    border: "1px solid var(--heritage-gold)",
+                    color: "var(--deep-brown)",
+                  }}
+                >
+                  Your changes will be reviewed before they appear.
+                </div>
+              )}
 
             {loadingOptions && (
               <div className="text-center py-4">
@@ -566,17 +656,19 @@ export default function AddSite() {
                     </div>
                   </div>
 
-                  <div className="col-12 mt-2">
-                    <SitePhotoUpload
-                      selectedFiles={selectedPhotos}
-                      onChange={(nextFiles) => {
-                        setSelectedPhotos(nextFiles);
-                        setPhotoError("");
-                      }}
-                      error={photoError}
-                      disabled={submitting}
-                    />
-                  </div>
+                  {!isEditMode && (
+                    <div className="col-12 mt-2">
+                      <SitePhotoUpload
+                        selectedFiles={selectedPhotos}
+                        onChange={(nextFiles) => {
+                          setSelectedPhotos(nextFiles);
+                          setPhotoError("");
+                        }}
+                        error={photoError}
+                        disabled={submitting}
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {createdSite && (
@@ -593,10 +685,14 @@ export default function AddSite() {
                     disabled={submitting}
                   >
                     {submitting
-                      ? "Submitting..."
-                      : createdSite
-                        ? "Retry Photo Upload"
-                        : "Submit Heritage Site"}
+                      ? isEditMode
+                        ? "Saving..."
+                        : "Submitting..."
+                      : isEditMode
+                        ? "Save Changes"
+                        : createdSite
+                          ? "Retry Photo Upload"
+                          : "Submit Heritage Site"}
                   </button>
                   {createdSite ? (
                     <button
@@ -617,7 +713,9 @@ export default function AddSite() {
                     <button
                       type="button"
                       className="btn heritage-btn-secondary"
-                      onClick={() => navigate("/sites")}
+                      onClick={() =>
+                        navigate(isEditMode ? `/sites/${id}` : "/sites")
+                      }
                     >
                       Cancel
                     </button>

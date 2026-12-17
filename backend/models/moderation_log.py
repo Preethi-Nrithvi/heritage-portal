@@ -2,7 +2,7 @@
 
 from extensions import db
 
-VALID_MODERATION_ACTIONS = ("approved", "rejected")
+VALID_MODERATION_ACTIONS = ("approved", "rejected", "edited")
 
 
 class ModerationLog(db.Model):

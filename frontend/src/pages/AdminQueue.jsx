@@ -2,21 +2,68 @@ import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import AuthImage from "../components/AuthImage";
 import {
+  approveAdminCulture,
   approveAdminPhoto,
+  approveAdminRevision,
   approveAdminSite,
+  deleteAdminCulture,
   deleteAdminSite,
+  getAdminCultureEntries,
   getAdminPhotos,
+  getAdminRevisions,
   getAdminSites,
+  rejectAdminCulture,
   rejectAdminPhoto,
+  rejectAdminRevision,
   rejectAdminSite,
 } from "../services/api";
+import { CULTURE_TYPE_LABELS } from "./Culture";
 
 const STATUS_TABS = [
   { key: "pending", label: "Pending" },
   { key: "approved", label: "Approved" },
   { key: "rejected", label: "Rejected" },
   { key: "photos", label: "Photo requests" },
+  { key: "edits", label: "Edit requests" },
+  { key: "culture", label: "Culture entries" },
 ];
+
+const REVISION_FIELDS = [
+  { key: "name_en", label: "Name (English)" },
+  { key: "name_kn", label: "Name (Kannada)" },
+  {
+    key: "district_id",
+    label: "District",
+    format: (item) => item?.district?.name_en || "—",
+  },
+  {
+    key: "category_id",
+    label: "Category",
+    format: (item) => item?.category?.name_en || "—",
+  },
+  { key: "short_desc_en", label: "Description (English)" },
+  { key: "short_desc_kn", label: "Description (Kannada)" },
+  { key: "history_en", label: "History (English)" },
+  { key: "history_kn", label: "History (Kannada)" },
+  { key: "era_or_year", label: "Era / Year" },
+  { key: "address", label: "Address" },
+  { key: "latitude", label: "Latitude" },
+  { key: "longitude", label: "Longitude" },
+  { key: "maps_link", label: "Google Maps Link" },
+  {
+    key: "is_famous",
+    label: "Featured Landmark",
+    format: (item) => (item?.is_famous ? "Yes" : "No"),
+  },
+];
+
+function formatRevisionField(item, field) {
+  if (!item) return "—";
+  if (field.format) return field.format(item);
+  const value = item[field.key];
+  if (value === null || value === undefined || value === "") return "—";
+  return String(value);
+}
 
 const EMPTY_MESSAGES = {
   pending: "No pending sites",
@@ -65,6 +112,32 @@ export default function AdminQueue() {
   const [photoRejectReason, setPhotoRejectReason] = useState("");
   const [photoRejectValidationError, setPhotoRejectValidationError] =
     useState("");
+
+  const [revisions, setRevisions] = useState([]);
+  const [revisionPage, setRevisionPage] = useState(1);
+  const [revisionPages, setRevisionPages] = useState(0);
+  const [revisionTotal, setRevisionTotal] = useState(0);
+  const [revisionLoading, setRevisionLoading] = useState(false);
+  const [revisionError, setRevisionError] = useState("");
+  const [revisionSubmittingId, setRevisionSubmittingId] = useState(null);
+  const [revisionRejectTargetId, setRevisionRejectTargetId] = useState(null);
+  const [revisionRejectReason, setRevisionRejectReason] = useState("");
+  const [revisionRejectValidationError, setRevisionRejectValidationError] =
+    useState("");
+
+  const [cultureEntries, setCultureEntries] = useState([]);
+  const [cultureStatus, setCultureStatus] = useState("pending");
+  const [culturePage, setCulturePage] = useState(1);
+  const [culturePages, setCulturePages] = useState(0);
+  const [cultureTotal, setCultureTotal] = useState(0);
+  const [cultureLoading, setCultureLoading] = useState(false);
+  const [cultureError, setCultureError] = useState("");
+  const [cultureSubmittingId, setCultureSubmittingId] = useState(null);
+  const [cultureRejectTargetId, setCultureRejectTargetId] = useState(null);
+  const [cultureRejectReason, setCultureRejectReason] = useState("");
+  const [cultureRejectValidationError, setCultureRejectValidationError] =
+    useState("");
+  const [cultureDeleteConfirmId, setCultureDeleteConfirmId] = useState(null);
 
   const fetchQueue = useCallback(async (statusToLoad, pageToLoad) => {
     setLoading(true);
@@ -115,17 +188,78 @@ export default function AdminQueue() {
     }
   }, []);
 
+  const fetchRevisionQueue = useCallback(async (pageToLoad) => {
+    setRevisionLoading(true);
+    setRevisionError("");
+    try {
+      const data = await getAdminRevisions({
+        status: "pending",
+        page: pageToLoad,
+        perPage: 10,
+      });
+      setRevisions(data.items || []);
+      setRevisionTotal(data.total || 0);
+      setRevisionPages(data.pages || 0);
+    } catch (err) {
+      setRevisionError(
+        err.response?.data?.error || "Unable to load pending edit requests."
+      );
+      setRevisions([]);
+    } finally {
+      setRevisionLoading(false);
+    }
+  }, []);
+
+  const fetchCultureQueue = useCallback(async (statusToLoad, pageToLoad) => {
+    setCultureLoading(true);
+    setCultureError("");
+    try {
+      const data = await getAdminCultureEntries({
+        status: statusToLoad,
+        page: pageToLoad,
+        perPage: 10,
+      });
+      setCultureEntries(data.items || []);
+      setCultureTotal(data.total || 0);
+      setCulturePages(data.pages || 0);
+    } catch (err) {
+      setCultureError(
+        err.response?.data?.error || "Unable to load culture entries."
+      );
+      setCultureEntries([]);
+    } finally {
+      setCultureLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     if (activeStatus === "photos") {
       fetchPhotoQueue(photoPage);
+    } else if (activeStatus === "edits") {
+      fetchRevisionQueue(revisionPage);
+    } else if (activeStatus === "culture") {
+      fetchCultureQueue(cultureStatus, culturePage);
     } else {
       fetchQueue(activeStatus, page);
     }
-  }, [activeStatus, page, photoPage, fetchQueue, fetchPhotoQueue]);
+  }, [
+    activeStatus,
+    page,
+    photoPage,
+    revisionPage,
+    cultureStatus,
+    culturePage,
+    fetchQueue,
+    fetchPhotoQueue,
+    fetchRevisionQueue,
+    fetchCultureQueue,
+  ]);
 
   useEffect(() => {
     fetchPhotoQueue(1);
-  }, [fetchPhotoQueue]);
+    fetchRevisionQueue(1);
+    fetchCultureQueue("pending", 1);
+  }, [fetchPhotoQueue, fetchRevisionQueue, fetchCultureQueue]);
 
   function resetRejectBox() {
     setRejectTargetId(null);
@@ -140,17 +274,120 @@ export default function AdminQueue() {
     setPhotoRejectValidationError("");
   }
 
+  function resetRevisionRejectBox() {
+    setRevisionRejectTargetId(null);
+    setRevisionRejectReason("");
+    setRevisionRejectValidationError("");
+  }
+
+  function resetCultureRejectBox() {
+    setCultureRejectTargetId(null);
+    setCultureRejectReason("");
+    setCultureRejectValidationError("");
+  }
+
   function handleTabChange(nextStatus) {
     if (nextStatus === activeStatus) return;
     setActiveStatus(nextStatus);
     setPage(1);
     setPhotoPage(1);
+    setRevisionPage(1);
+    setCulturePage(1);
     setSelectedSite(null);
     setActionMessage("");
     setActionError("");
     setDeleteConfirmSiteId(null);
+    setCultureDeleteConfirmId(null);
     resetRejectBox();
     resetPhotoRejectBox();
+    resetRevisionRejectBox();
+    resetCultureRejectBox();
+  }
+
+  async function handleApproveCulture(entry) {
+    setCultureSubmittingId(entry.id);
+    setActionMessage("");
+    setActionError("");
+    resetCultureRejectBox();
+    try {
+      const data = await approveAdminCulture(entry.id);
+      setActionMessage(
+        data.message || `"${entry.title_en}" has been approved.`
+      );
+      if (cultureEntries.length === 1 && culturePage > 1) {
+        setCulturePage((p) => Math.max(1, p - 1));
+      } else {
+        await fetchCultureQueue(cultureStatus, culturePage);
+      }
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not approve this culture entry."
+      );
+    } finally {
+      setCultureSubmittingId(null);
+    }
+  }
+
+  function openCultureRejectBox(entry) {
+    setCultureRejectTargetId(entry.id);
+    setCultureRejectReason("");
+    setCultureRejectValidationError("");
+    setActionError("");
+  }
+
+  async function handleConfirmRejectCulture(e, entry) {
+    e.preventDefault();
+    const trimmed = cultureRejectReason.trim();
+    if (!trimmed || trimmed.length > 500) {
+      setCultureRejectValidationError(
+        "Please enter a rejection reason between 1 and 500 characters."
+      );
+      return;
+    }
+
+    setCultureSubmittingId(entry.id);
+    setActionMessage("");
+    setActionError("");
+    try {
+      const data = await rejectAdminCulture(entry.id, trimmed);
+      setActionMessage(
+        data.message || `"${entry.title_en}" has been rejected.`
+      );
+      resetCultureRejectBox();
+      if (cultureEntries.length === 1 && culturePage > 1) {
+        setCulturePage((p) => Math.max(1, p - 1));
+      } else {
+        await fetchCultureQueue(cultureStatus, culturePage);
+      }
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not reject this culture entry."
+      );
+    } finally {
+      setCultureSubmittingId(null);
+    }
+  }
+
+  async function handleConfirmDeleteCulture(entry) {
+    setCultureSubmittingId(entry.id);
+    setActionMessage("");
+    setActionError("");
+    try {
+      const data = await deleteAdminCulture(entry.id);
+      setActionMessage(data.message || `"${entry.title_en}" has been deleted.`);
+      setCultureDeleteConfirmId(null);
+      if (cultureEntries.length === 1 && culturePage > 1) {
+        setCulturePage((p) => Math.max(1, p - 1));
+      } else {
+        await fetchCultureQueue(cultureStatus, culturePage);
+      }
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not delete this culture entry."
+      );
+    } finally {
+      setCultureSubmittingId(null);
+    }
   }
 
   function openRejectBox(site) {
@@ -174,6 +411,70 @@ export default function AdminQueue() {
     }
     setRejectValidationError("");
     setConfirmingReject(true);
+  }
+
+  async function handleApproveRevision(revision) {
+    setRevisionSubmittingId(revision.id);
+    setActionMessage("");
+    setActionError("");
+    resetRevisionRejectBox();
+    try {
+      const data = await approveAdminRevision(revision.id);
+      setActionMessage(
+        data.message || `Edit for "${revision.name_en}" has been approved.`
+      );
+      if (revisions.length === 1 && revisionPage > 1) {
+        setRevisionPage((p) => Math.max(1, p - 1));
+      } else {
+        await fetchRevisionQueue(revisionPage);
+      }
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not approve this edit request."
+      );
+    } finally {
+      setRevisionSubmittingId(null);
+    }
+  }
+
+  function openRevisionRejectBox(revision) {
+    setRevisionRejectTargetId(revision.id);
+    setRevisionRejectReason("");
+    setRevisionRejectValidationError("");
+    setActionError("");
+  }
+
+  async function handleConfirmRejectRevision(e, revision) {
+    e.preventDefault();
+    const trimmed = revisionRejectReason.trim();
+    if (!trimmed || trimmed.length > 500) {
+      setRevisionRejectValidationError(
+        "Please enter a rejection reason between 1 and 500 characters."
+      );
+      return;
+    }
+
+    setRevisionSubmittingId(revision.id);
+    setActionMessage("");
+    setActionError("");
+    try {
+      const data = await rejectAdminRevision(revision.id, trimmed);
+      setActionMessage(
+        data.message || `Edit for "${revision.name_en}" has been rejected.`
+      );
+      resetRevisionRejectBox();
+      if (revisions.length === 1 && revisionPage > 1) {
+        setRevisionPage((p) => Math.max(1, p - 1));
+      } else {
+        await fetchRevisionQueue(revisionPage);
+      }
+    } catch (err) {
+      setActionError(
+        err.response?.data?.error || "Could not reject this edit request."
+      );
+    } finally {
+      setRevisionSubmittingId(null);
+    }
   }
 
   async function handleApprove(site) {
@@ -490,9 +791,13 @@ export default function AdminQueue() {
                 {tab.label}
                 {tab.key === "photos"
                   ? ` (${photoTotal})`
-                  : isActive && !loading
-                    ? ` (${total})`
-                    : ""}
+                  : tab.key === "edits"
+                    ? ` (${revisionTotal})`
+                    : tab.key === "culture"
+                      ? ` (${cultureTotal})`
+                      : isActive && !loading
+                        ? ` (${total})`
+                        : ""}
               </button>
             </li>
           );
@@ -716,20 +1021,562 @@ export default function AdminQueue() {
         </>
       )}
 
-      {activeStatus !== "photos" && loading && (
+      {activeStatus === "edits" && (
+        <>
+          {revisionLoading && (
+            <div className="heritage-card p-5 text-center">
+              <div className="spinner-border text-secondary mb-2" role="status" />
+              <p className="mb-0">Loading pending edit requests...</p>
+            </div>
+          )}
+
+          {!revisionLoading && revisionError && (
+            <div className="alert alert-danger" role="alert">
+              {revisionError}
+            </div>
+          )}
+
+          {!revisionLoading && !revisionError && revisions.length === 0 && (
+            <div className="heritage-card p-5 text-center">
+              <h2 className="h4 mb-2" style={{ color: "var(--deep-brown)" }}>
+                No pending edit requests
+              </h2>
+              <p className="mb-0 text-muted">
+                All contributor edit requests have been reviewed.
+              </p>
+            </div>
+          )}
+
+          {!revisionLoading && !revisionError && revisions.length > 0 && (
+            <>
+              <div className="d-flex flex-column gap-4">
+                {revisions.map((rev) => {
+                  const isSubmittingRev = revisionSubmittingId === rev.id;
+                  const isRejectingRev = revisionRejectTargetId === rev.id;
+                  const currentSite = rev.current_site || {};
+
+                  return (
+                    <article className="heritage-card p-4" key={rev.id}>
+                      <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-3">
+                        <div>
+                          <h2
+                            className="h5 fw-bold mb-1"
+                            style={{ color: "var(--deep-brown)" }}
+                          >
+                            <Link
+                              to={`/sites/${rev.site_id}`}
+                              className="heritage-link text-decoration-none"
+                            >
+                              {currentSite.name_en || rev.name_en}
+                            </Link>
+                          </h2>
+                          <p className="small text-muted mb-0">
+                            Edited by{" "}
+                            <strong>{rev.submitter_name || "Owner"}</strong>{" "}
+                            &middot; {formatDate(rev.updated_at || rev.created_at)}
+                          </p>
+                        </div>
+
+                        <div className="d-flex gap-2">
+                          <button
+                            type="button"
+                            className="btn btn-sm text-white fw-semibold"
+                            style={{
+                              backgroundColor: "#2E7D32",
+                              borderRadius: "8px",
+                            }}
+                            disabled={isSubmittingRev}
+                            onClick={() => handleApproveRevision(rev)}
+                          >
+                            {isSubmittingRev ? "Approving..." : "Approve"}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-sm text-white fw-semibold"
+                            style={{
+                              backgroundColor: "#C62828",
+                              borderRadius: "8px",
+                            }}
+                            disabled={isSubmittingRev}
+                            onClick={() => openRevisionRejectBox(rev)}
+                          >
+                            Reject
+                          </button>
+                        </div>
+                      </div>
+
+                      {isRejectingRev && (
+                        <form
+                          onSubmit={(e) => handleConfirmRejectRevision(e, rev)}
+                          noValidate
+                          className="mb-3 p-3 rounded-3"
+                          style={{
+                            backgroundColor: "var(--cream-bg)",
+                            border: "1px solid var(--border-gray)",
+                          }}
+                        >
+                          <label
+                            htmlFor={`rev-reject-reason-${rev.id}`}
+                            className="form-label small fw-semibold mb-1"
+                            style={{ color: "var(--deep-brown)" }}
+                          >
+                            Rejection Reason (required, 1–500 characters)
+                          </label>
+                          <textarea
+                            id={`rev-reject-reason-${rev.id}`}
+                            rows={2}
+                            maxLength={500}
+                            className={`form-control form-control-sm heritage-input${
+                              revisionRejectValidationError ? " is-invalid" : ""
+                            }`}
+                            value={revisionRejectReason}
+                            onChange={(e) => {
+                              setRevisionRejectReason(e.target.value);
+                              if (revisionRejectValidationError) {
+                                setRevisionRejectValidationError("");
+                              }
+                            }}
+                            placeholder="Explain why these changes were rejected."
+                          />
+                          {revisionRejectValidationError && (
+                            <div className="invalid-feedback d-block">
+                              {revisionRejectValidationError}
+                            </div>
+                          )}
+                          <div className="d-flex gap-2 mt-2">
+                            <button
+                              type="submit"
+                              className="btn btn-sm text-white fw-semibold"
+                              style={{
+                                backgroundColor: "#C62828",
+                                borderRadius: "8px",
+                              }}
+                              disabled={isSubmittingRev}
+                            >
+                              {isSubmittingRev
+                                ? "Rejecting..."
+                                : "Confirm Reject"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-secondary"
+                              style={{ borderRadius: "8px" }}
+                              disabled={isSubmittingRev}
+                              onClick={resetRevisionRejectBox}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      )}
+
+                      <div className="table-responsive">
+                        <table className="table table-bordered table-sm align-top mb-0 small">
+                          <thead>
+                            <tr style={{ backgroundColor: "var(--cream-bg)" }}>
+                              <th style={{ width: "18%", color: "var(--deep-brown)" }}>
+                                Field
+                              </th>
+                              <th style={{ width: "41%", color: "var(--deep-brown)" }}>
+                                Current (Live)
+                              </th>
+                              <th style={{ width: "41%", color: "var(--deep-brown)" }}>
+                                Proposed (New)
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {REVISION_FIELDS.map((field) => {
+                              const oldVal = formatRevisionField(currentSite, field);
+                              const newVal = formatRevisionField(rev, field);
+                              const changed = oldVal !== newVal;
+                              return (
+                                <tr
+                                  key={field.key}
+                                  style={
+                                    changed
+                                      ? { backgroundColor: "#FFFDF5" }
+                                      : undefined
+                                  }
+                                >
+                                  <th
+                                    scope="row"
+                                    className="fw-semibold"
+                                    style={{ color: "var(--deep-brown)" }}
+                                  >
+                                    {field.label}
+                                    {changed && (
+                                      <span
+                                        className="badge ms-2"
+                                        style={{
+                                          backgroundColor: "var(--heritage-gold)",
+                                          color: "var(--deep-brown)",
+                                        }}
+                                      >
+                                        Changed
+                                      </span>
+                                    )}
+                                  </th>
+                                  <td className="text-muted">{oldVal}</td>
+                                  <td
+                                    className={
+                                      changed ? "fw-semibold" : "text-muted"
+                                    }
+                                    style={
+                                      changed
+                                        ? { color: "var(--heritage-maroon)" }
+                                        : undefined
+                                    }
+                                  >
+                                    {newVal}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+
+              {revisionPages > 1 && (
+                <nav
+                  className="d-flex justify-content-between align-items-center mt-4"
+                  aria-label="Edit requests pagination"
+                >
+                  <button
+                    type="button"
+                    className="btn heritage-btn-secondary btn-sm"
+                    disabled={revisionPage <= 1}
+                    onClick={() => setRevisionPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span className="small text-muted">
+                    Page {revisionPage} of {revisionPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn heritage-btn-secondary btn-sm"
+                    disabled={revisionPage >= revisionPages}
+                    onClick={() =>
+                      setRevisionPage((p) => Math.min(revisionPages, p + 1))
+                    }
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {activeStatus === "culture" && (
+        <>
+          <div className="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Filter culture entries by status">
+            {["pending", "approved", "rejected"].map((statusOpt) => {
+              const selected = cultureStatus === statusOpt;
+              return (
+                <button
+                  key={statusOpt}
+                  type="button"
+                  className={`btn btn-sm ${
+                    selected ? "heritage-btn-primary" : "heritage-btn-secondary"
+                  }`}
+                  onClick={() => {
+                    setCultureStatus(statusOpt);
+                    setCulturePage(1);
+                    setCultureDeleteConfirmId(null);
+                    resetCultureRejectBox();
+                  }}
+                >
+                  {statusOpt.charAt(0).toUpperCase() + statusOpt.slice(1)}
+                </button>
+              );
+            })}
+          </div>
+
+          {cultureLoading && (
+            <div className="heritage-card p-5 text-center">
+              <div className="spinner-border text-secondary mb-2" role="status" />
+              <p className="mb-0">Loading {cultureStatus} culture entries...</p>
+            </div>
+          )}
+
+          {!cultureLoading && cultureError && (
+            <div className="alert alert-danger" role="alert">
+              {cultureError}
+            </div>
+          )}
+
+          {!cultureLoading && !cultureError && cultureEntries.length === 0 && (
+            <div className="heritage-card p-5 text-center">
+              <h2 className="h4 mb-2" style={{ color: "var(--deep-brown)" }}>
+                No {cultureStatus} culture entries
+              </h2>
+              <p className="mb-0 text-muted">
+                {cultureStatus === "pending"
+                  ? "All submitted culture entries have been reviewed."
+                  : `There are currently no ${cultureStatus} culture entries.`}
+              </p>
+            </div>
+          )}
+
+          {!cultureLoading && !cultureError && cultureEntries.length > 0 && (
+            <>
+              <div className="d-flex flex-column gap-3">
+                {cultureEntries.map((entry) => {
+                  const isBusy = cultureSubmittingId === entry.id;
+                  const isRejecting = cultureRejectTargetId === entry.id;
+                  const isDeleting = cultureDeleteConfirmId === entry.id;
+                  const cover = entry.cover_photo || null;
+
+                  return (
+                    <article key={entry.id} className="heritage-card p-3 p-md-4">
+                      <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-3">
+                        <div className="d-flex flex-column flex-sm-row align-items-sm-start gap-3">
+                          {cover?.url && (
+                            <AuthImage
+                              url={cover.url}
+                              alt={entry.title_en}
+                              requiresAuth={
+                                entry.status !== "approved" ||
+                                cover.status !== "approved"
+                              }
+                              className="rounded-3 flex-shrink-0"
+                              style={{
+                                width: "120px",
+                                height: "90px",
+                                objectFit: "cover",
+                                border: "1px solid var(--border-gray)",
+                              }}
+                            />
+                          )}
+                          <div>
+                            <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+                              <span className={`status-badge status-badge-${entry.status}`}>
+                                {entry.status}
+                              </span>
+                              <span
+                                className="badge"
+                                style={{
+                                  backgroundColor: "var(--heritage-gold)",
+                                  color: "var(--deep-brown)",
+                                }}
+                              >
+                                {CULTURE_TYPE_LABELS[entry.type] || entry.type}
+                              </span>
+                              {entry.district && (
+                                <span className="badge bg-light text-dark border">
+                                  {entry.district.name_en}
+                                </span>
+                              )}
+                            </div>
+
+                            <h2
+                              className="h5 fw-bold mb-1"
+                              style={{ color: "var(--deep-brown)" }}
+                            >
+                              {entry.title_en}
+                            </h2>
+                            {entry.title_kn && (
+                              <p className="kannada-text text-muted mb-1">
+                                {entry.title_kn}
+                              </p>
+                            )}
+                            <p className="mb-1 text-muted">{entry.description_en}</p>
+                            {entry.ingredients && (
+                              <p className="small mb-1">
+                                <strong>Ingredients:</strong> {entry.ingredients}
+                              </p>
+                            )}
+                            <p className="small text-muted mb-1">
+                              <strong>Source:</strong> {entry.source}
+                            </p>
+                            <p className="small text-muted mb-0">
+                              Submitted by {entry.submitter_name || "Contributor"} on{" "}
+                              {formatDate(entry.created_at)}
+                            </p>
+                            {entry.status === "rejected" && entry.reject_reason && (
+                              <p className="small text-danger mt-2 mb-0">
+                                <strong>Rejection reason:</strong> {entry.reject_reason}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="d-flex flex-wrap gap-2 flex-shrink-0">
+                          {entry.status === "pending" && (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-sm text-white fw-semibold"
+                                style={{ backgroundColor: "#2E7D32", borderRadius: "8px" }}
+                                disabled={isBusy}
+                                onClick={() => handleApproveCulture(entry)}
+                              >
+                                {isBusy ? "Working..." : "Approve"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm fw-semibold"
+                                style={{
+                                  color: "#C62828",
+                                  border: "1.5px solid #C62828",
+                                  borderRadius: "8px",
+                                }}
+                                disabled={isBusy}
+                                onClick={() => openCultureRejectBox(entry)}
+                              >
+                                Reject
+                              </button>
+                            </>
+                          )}
+                          <Link
+                            to={`/culture/${entry.id}`}
+                            className="btn btn-sm heritage-btn-secondary"
+                          >
+                            View
+                          </Link>
+                          {isDeleting ? (
+                            <>
+                              <button
+                                type="button"
+                                className="btn btn-sm text-white fw-semibold"
+                                style={{ backgroundColor: "#B71C1C", borderRadius: "8px" }}
+                                disabled={isBusy}
+                                onClick={() => handleConfirmDeleteCulture(entry)}
+                              >
+                                {isBusy ? "Deleting..." : "Confirm Delete"}
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-sm btn-outline-secondary"
+                                disabled={isBusy}
+                                onClick={() => setCultureDeleteConfirmId(null)}
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-danger"
+                              disabled={isBusy}
+                              onClick={() => setCultureDeleteConfirmId(entry.id)}
+                            >
+                              Delete
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {isRejecting && (
+                        <form
+                          onSubmit={(e) => handleConfirmRejectCulture(e, entry)}
+                          className="mt-3 pt-3 border-top"
+                        >
+                          <label
+                            htmlFor={`culture-reject-${entry.id}`}
+                            className="form-label fw-semibold small"
+                            style={{ color: "var(--deep-brown)" }}
+                          >
+                            Rejection reason (1–500 characters)
+                          </label>
+                          <textarea
+                            id={`culture-reject-${entry.id}`}
+                            rows={2}
+                            maxLength={500}
+                            className={`form-control heritage-input mb-2${
+                              cultureRejectValidationError ? " is-invalid" : ""
+                            }`}
+                            placeholder="Explain why this entry is being rejected..."
+                            value={cultureRejectReason}
+                            onChange={(e) => {
+                              setCultureRejectReason(e.target.value);
+                              setCultureRejectValidationError("");
+                            }}
+                          />
+                          {cultureRejectValidationError && (
+                            <div className="invalid-feedback d-block mb-2">
+                              {cultureRejectValidationError}
+                            </div>
+                          )}
+                          <div className="d-flex flex-wrap gap-2">
+                            <button
+                              type="submit"
+                              className="btn btn-sm text-white fw-semibold"
+                              style={{ backgroundColor: "#C62828", borderRadius: "8px" }}
+                              disabled={isBusy}
+                            >
+                              {isBusy ? "Rejecting..." : "Confirm Reject"}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-secondary"
+                              disabled={isBusy}
+                              onClick={resetCultureRejectBox}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+
+              {culturePages > 1 && (
+                <nav
+                  className="d-flex justify-content-between align-items-center mt-4"
+                  aria-label="Culture entries pagination"
+                >
+                  <button
+                    type="button"
+                    className="btn heritage-btn-secondary btn-sm"
+                    disabled={culturePage <= 1}
+                    onClick={() => setCulturePage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span className="small text-muted">
+                    Page {culturePage} of {culturePages}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn heritage-btn-secondary btn-sm"
+                    disabled={culturePage >= culturePages}
+                    onClick={() =>
+                      setCulturePage((p) => Math.min(culturePages, p + 1))
+                    }
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
+            </>
+          )}
+        </>
+      )}
+
+      {activeStatus !== "photos" && activeStatus !== "edits" && activeStatus !== "culture" && loading && (
         <div className="heritage-card p-5 text-center">
           <div className="spinner-border text-secondary mb-2" role="status" />
           <p className="mb-0">Loading {activeStatus} sites...</p>
         </div>
       )}
 
-      {activeStatus !== "photos" && !loading && error && (
+      {activeStatus !== "photos" && activeStatus !== "edits" && activeStatus !== "culture" && !loading && error && (
         <div className="alert alert-danger" role="alert">
           {error}
         </div>
       )}
 
-      {activeStatus !== "photos" && !loading && !error && sites.length === 0 && (
+      {activeStatus !== "photos" && activeStatus !== "edits" && activeStatus !== "culture" && !loading && !error && sites.length === 0 && (
         <div className="heritage-card p-5 text-center">
           <h2 className="h4 mb-2" style={{ color: "var(--deep-brown)" }}>
             {EMPTY_MESSAGES[activeStatus]}
@@ -742,7 +1589,7 @@ export default function AdminQueue() {
         </div>
       )}
 
-      {activeStatus !== "photos" && !loading && !error && sites.length > 0 && (
+      {activeStatus !== "photos" && activeStatus !== "edits" && activeStatus !== "culture" && !loading && !error && sites.length > 0 && (
         <div className="row g-4">
           <div className="col-lg-7">
             <div className="d-flex flex-column gap-3">

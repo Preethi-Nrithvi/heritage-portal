@@ -5,11 +5,17 @@ import math
 from flask import Blueprint, g, jsonify, request
 
 from extensions import db
+from models.culture import VALID_CULTURE_STATUSES, CultureEntry
 from models.event import Event
 from models.media import Media
 from models.moderation_log import ModerationLog
 from models.site import VALID_SITE_STATUSES, Site
+from models.site_revision import EDITABLE_SITE_FIELDS, VALID_REVISION_STATUSES, SiteRevision
 from models.user import User
+from routes.culture import (
+    _fetch_culture_photos_map,
+    _serialize_culture_with_photos,
+)
 from routes.sites import (
     _clean_optional_text,
     _fetch_site_photos_map,
@@ -235,6 +241,9 @@ def delete_site(site_id):
         Event.query.filter(Event.site_id == site.id).update(
             {Event.site_id: None}, synchronize_session=False
         )
+        SiteRevision.query.filter_by(site_id=site.id).delete(
+            synchronize_session=False
+        )
         Media.query.filter_by(
             parent_type="site",
             parent_id=site.id,
@@ -437,3 +446,406 @@ def reject_photo(media_id):
         ),
         200,
     )
+
+
+@admin_bp.get("/revisions")
+@role_required("admin")
+def list_admin_revisions():
+    """Return paginated site edit revisions filtered by moderation status."""
+    status = (_clean_optional_text(request.args.get("status")) or "pending").lower()
+    if status not in VALID_REVISION_STATUSES:
+        return (
+            jsonify(
+                {
+                    "error": (
+                        "Invalid status. Allowed values are pending, approved, "
+                        "and rejected."
+                    )
+                }
+            ),
+            400,
+        )
+
+    page = _parse_positive_int(request.args.get("page"), 1)
+    per_page = min(
+        _parse_positive_int(request.args.get("per_page"), 10),
+        MAX_ADMIN_PER_PAGE,
+    )
+
+    base_query = (
+        SiteRevision.query.filter(SiteRevision.status == status)
+        .order_by(SiteRevision.updated_at.desc(), SiteRevision.id.desc())
+    )
+    total = base_query.count()
+    pages = math.ceil(total / per_page) if total > 0 else 0
+    revisions = base_query.offset((page - 1) * per_page).limit(per_page).all()
+
+    items = []
+    for rev in revisions:
+        item = rev.to_dict()
+        item["current_site"] = rev.site.to_dict() if rev.site else None
+        items.append(item)
+
+    return (
+        jsonify(
+            {
+                "items": items,
+                "status": status,
+                "page": page,
+                "per_page": per_page,
+                "total": total,
+                "pages": pages,
+            }
+        ),
+        200,
+    )
+
+
+@admin_bp.post("/revisions/<int:revision_id>/approve")
+@role_required("admin")
+def approve_revision(revision_id):
+    """Approve a pending site revision, apply changes to the live site, and log it."""
+    revision = db.session.get(SiteRevision, revision_id)
+    if not revision:
+        return jsonify({"error": "Edit revision not found."}), 404
+
+    if revision.status != "pending":
+        return (
+            jsonify(
+                {
+                    "error": (
+                        f"Only pending revisions can be approved. This revision "
+                        f"is currently {revision.status}."
+                    )
+                }
+            ),
+            409,
+        )
+
+    site = db.session.get(Site, revision.site_id)
+    if not site:
+        return jsonify({"error": "Target heritage site not found."}), 404
+
+    try:
+        for field in EDITABLE_SITE_FIELDS:
+            setattr(site, field, getattr(revision, field))
+        revision.status = "approved"
+        revision.reviewed_by = g.current_user.id
+        revision.reject_reason = None
+
+        log_entry = ModerationLog(
+            item_type="site_revision",
+            item_id=revision.id,
+            action="approved",
+            reason=None,
+            moderator_id=g.current_user.id,
+        )
+        db.session.add(log_entry)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+    photos_map = _fetch_site_photos_map(
+        [site.id], approved_only=False, include_moderation=True
+    )
+    return (
+        jsonify(
+            {
+                "message": "Site edit approved and applied.",
+                "revision": revision.to_dict(),
+                "site": _serialize_site_with_photos(
+                    site, photos_map.get(site.id, []), list_card=False
+                ),
+                "moderation_log": log_entry.to_dict(),
+            }
+        ),
+        200,
+    )
+
+
+@admin_bp.post("/revisions/<int:revision_id>/reject")
+@role_required("admin")
+def reject_revision(revision_id):
+    """Reject a pending site revision with a required reason and log the action."""
+    revision = db.session.get(SiteRevision, revision_id)
+    if not revision:
+        return jsonify({"error": "Edit revision not found."}), 404
+
+    if revision.status != "pending":
+        return (
+            jsonify(
+                {
+                    "error": (
+                        f"Only pending revisions can be rejected. This revision "
+                        f"is currently {revision.status}."
+                    )
+                }
+            ),
+            409,
+        )
+
+    data = request.get_json(silent=True) or {}
+    reason = _clean_optional_text(data.get("reason"))
+    if not reason or len(reason) > MAX_REJECT_REASON_LENGTH:
+        return (
+            jsonify(
+                {
+                    "error": (
+                        f"Rejection reason is required and must be 1 to "
+                        f"{MAX_REJECT_REASON_LENGTH} characters."
+                    )
+                }
+            ),
+            400,
+        )
+
+    try:
+        revision.status = "rejected"
+        revision.reviewed_by = g.current_user.id
+        revision.reject_reason = reason
+
+        log_entry = ModerationLog(
+            item_type="site_revision",
+            item_id=revision.id,
+            action="rejected",
+            reason=reason,
+            moderator_id=g.current_user.id,
+        )
+        db.session.add(log_entry)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+    return (
+        jsonify(
+            {
+                "message": "Site edit rejected.",
+                "revision": revision.to_dict(),
+                "moderation_log": log_entry.to_dict(),
+            }
+        ),
+        200,
+    )
+
+
+@admin_bp.get("/culture")
+@role_required("admin")
+def list_admin_culture():
+    """Return paginated culture entries filtered by moderation status."""
+    status = (_clean_optional_text(request.args.get("status")) or "pending").lower()
+    if status not in VALID_CULTURE_STATUSES:
+        return (
+            jsonify(
+                {
+                    "error": (
+                        "Invalid status. Allowed values are pending, approved, "
+                        "and rejected."
+                    )
+                }
+            ),
+            400,
+        )
+
+    page = _parse_positive_int(request.args.get("page"), 1)
+    per_page = min(
+        _parse_positive_int(request.args.get("per_page"), 10),
+        MAX_ADMIN_PER_PAGE,
+    )
+
+    base_query = CultureEntry.query.filter(CultureEntry.status == status).order_by(
+        CultureEntry.created_at.desc(),
+        CultureEntry.id.desc(),
+    )
+    total = base_query.count()
+    pages = math.ceil(total / per_page) if total > 0 else 0
+    items = base_query.offset((page - 1) * per_page).limit(per_page).all()
+
+    photos_map = _fetch_culture_photos_map(
+        [entry.id for entry in items], approved_only=False, include_moderation=True
+    )
+
+    return (
+        jsonify(
+            {
+                "items": [
+                    _serialize_culture_with_photos(entry, photos_map.get(entry.id, []))
+                    for entry in items
+                ],
+                "status": status,
+                "page": page,
+                "per_page": per_page,
+                "total": total,
+                "pages": pages,
+            }
+        ),
+        200,
+    )
+
+
+@admin_bp.post("/culture/<int:entry_id>/approve")
+@role_required("admin")
+def approve_culture(entry_id):
+    """Approve a pending culture entry and record the action in moderation_log."""
+    entry = db.session.get(CultureEntry, entry_id)
+    if not entry:
+        return jsonify({"error": "Culture entry not found."}), 404
+
+    if entry.status != "pending":
+        return (
+            jsonify(
+                {
+                    "error": (
+                        f"Only pending culture entries can be approved. This entry "
+                        f"is currently {entry.status}."
+                    )
+                }
+            ),
+            409,
+        )
+
+    try:
+        entry.status = "approved"
+        entry.reviewed_by = g.current_user.id
+        entry.reject_reason = None
+        Media.query.filter(
+            Media.parent_type == "culture",
+            Media.parent_id == entry.id,
+            Media.status == "pending",
+        ).update(
+            {
+                Media.status: "approved",
+                Media.reviewed_by: g.current_user.id,
+            },
+            synchronize_session=False,
+        )
+        log_entry = ModerationLog(
+            item_type="culture",
+            item_id=entry.id,
+            action="approved",
+            reason=None,
+            moderator_id=g.current_user.id,
+        )
+        db.session.add(log_entry)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+    photos_map = _fetch_culture_photos_map(
+        [entry.id], approved_only=False, include_moderation=True
+    )
+    return (
+        jsonify(
+            {
+                "message": "Culture entry approved.",
+                "entry": _serialize_culture_with_photos(
+                    entry, photos_map.get(entry.id, [])
+                ),
+                "moderation_log": log_entry.to_dict(),
+            }
+        ),
+        200,
+    )
+
+
+@admin_bp.post("/culture/<int:entry_id>/reject")
+@role_required("admin")
+def reject_culture(entry_id):
+    """Reject a pending culture entry with a required reason and log the action."""
+    entry = db.session.get(CultureEntry, entry_id)
+    if not entry:
+        return jsonify({"error": "Culture entry not found."}), 404
+
+    if entry.status != "pending":
+        return (
+            jsonify(
+                {
+                    "error": (
+                        f"Only pending culture entries can be rejected. This entry "
+                        f"is currently {entry.status}."
+                    )
+                }
+            ),
+            409,
+        )
+
+    data = request.get_json(silent=True) or {}
+    reason = _clean_optional_text(data.get("reason"))
+    if not reason or len(reason) > MAX_REJECT_REASON_LENGTH:
+        return (
+            jsonify(
+                {
+                    "error": (
+                        f"Rejection reason is required and must be 1 to "
+                        f"{MAX_REJECT_REASON_LENGTH} characters."
+                    )
+                }
+            ),
+            400,
+        )
+
+    try:
+        entry.status = "rejected"
+        entry.reviewed_by = g.current_user.id
+        entry.reject_reason = reason
+        log_entry = ModerationLog(
+            item_type="culture",
+            item_id=entry.id,
+            action="rejected",
+            reason=reason,
+            moderator_id=g.current_user.id,
+        )
+        db.session.add(log_entry)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+    photos_map = _fetch_culture_photos_map(
+        [entry.id], approved_only=False, include_moderation=True
+    )
+    return (
+        jsonify(
+            {
+                "message": "Culture entry rejected.",
+                "entry": _serialize_culture_with_photos(
+                    entry, photos_map.get(entry.id, [])
+                ),
+                "moderation_log": log_entry.to_dict(),
+            }
+        ),
+        200,
+    )
+
+
+@admin_bp.delete("/culture/<int:entry_id>")
+@role_required("admin")
+def delete_culture(entry_id):
+    """Permanently delete a culture entry, its media rows, and its photo files."""
+    entry = db.session.get(CultureEntry, entry_id)
+    if not entry:
+        return jsonify({"error": "Culture entry not found."}), 404
+
+    media_rows = Media.query.filter_by(
+        parent_type="culture",
+        parent_id=entry.id,
+    ).all()
+    file_paths = [m.file_path for m in media_rows if m.file_path]
+
+    try:
+        Media.query.filter_by(
+            parent_type="culture",
+            parent_id=entry.id,
+        ).delete(synchronize_session=False)
+        db.session.delete(entry)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
+
+    for rel_path in file_paths:
+        _remove_upload_file(rel_path)
+
+    return jsonify({"message": "Culture entry deleted."}), 200

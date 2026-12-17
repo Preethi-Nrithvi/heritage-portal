@@ -1,0 +1,17 @@
+[PASS] Stranger gets 403 on edit (status=403)
+[PASS] Owner edit of pending site updates directly (status=200)
+[PASS] Client-sent status and owner fields ignored (site.status=pending, submitted_by=44)
+[PASS] Owner edit of rejected site resets to pending and clears reason
+[PASS] Owner edit of approved site leaves live site unchanged (pending_revs=1, live_name=Verify Site Resubmitted f58e70e2)
+[PASS] Visitor and another contributor cannot see pending revision
+[PASS] Reject requires a reason and keeps old live version
+[PASS] Admin approve applies revision to live site
+[PASS] Second approve returns 409 (status=409)
+[PASS] Admin delete of site with pending revision succeeds (status=200)
+
+Summary: 10/10 checks passed.
+Cleanup: deleted 4 moderation_log row(s)
+Cleanup: deleted 0 site_revisions row(s)
+Cleanup: deleted 0 media row(s)
+Cleanup: deleted 0 sites row(s)
+Cleanup: deleted 3 users row(s)

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import AuthImage from "../components/AuthImage";
 import SiteLocationMap from "../components/SiteLocationMap";
 import SitePhotoUpload from "../components/SitePhotoUpload";
@@ -12,6 +12,8 @@ import {
 
 export default function SiteDetail() {
   const { id } = useParams();
+  const location = useLocation();
+  const successMessage = location.state?.successMessage || "";
   const { user } = useAuth();
   const [site, setSite] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -143,11 +145,25 @@ export default function SiteDetail() {
 
   return (
     <main className="container py-4 py-md-5">
-      <div className="mb-3">
+      <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <Link to="/sites" className="heritage-link text-decoration-none">
           &larr; Back to Heritage Sites
         </Link>
+        {canManagePhotos && (
+          <Link
+            to={`/sites/${site.id}/edit`}
+            className="btn heritage-btn-secondary btn-sm"
+          >
+            Edit Site
+          </Link>
+        )}
       </div>
+
+      {successMessage && (
+        <div className="alert alert-success" role="status">
+          {successMessage}
+        </div>
+      )}
 
       <article className="heritage-card p-4 p-md-5">
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
@@ -203,6 +219,27 @@ export default function SiteDetail() {
         {site.status === "rejected" && site.reject_reason && (
           <div className="alert alert-danger mt-3" role="alert">
             <strong>Rejection reason:</strong> {site.reject_reason}
+          </div>
+        )}
+
+        {canManagePhotos && site.latest_revision?.status === "pending" && (
+          <div
+            className="alert mt-3"
+            role="status"
+            style={{
+              backgroundColor: "var(--cream-bg)",
+              border: "1px solid var(--heritage-gold)",
+              color: "var(--deep-brown)",
+            }}
+          >
+            <strong>Pending edit:</strong> Your latest changes are awaiting admin review.
+          </div>
+        )}
+
+        {canManagePhotos && site.latest_revision?.status === "rejected" && (
+          <div className="alert alert-danger mt-3" role="alert">
+            <strong>Latest edit rejected:</strong>{" "}
+            {site.latest_revision.reject_reason || "No reason provided."}
           </div>
         )}
 

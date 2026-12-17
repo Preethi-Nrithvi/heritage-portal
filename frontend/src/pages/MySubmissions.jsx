@@ -2,12 +2,18 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import AuthImage from "../components/AuthImage";
 import SitePhotoUpload from "../components/SitePhotoUpload";
-import { getMySites, uploadSitePhotos } from "../services/api";
+import {
+  getMyCultureEntries,
+  getMySites,
+  uploadSitePhotos,
+} from "../services/api";
+import { CULTURE_TYPE_LABELS } from "./Culture";
 
 export default function MySubmissions() {
   const location = useLocation();
   const successMessage = location.state?.successMessage || "";
   const [sites, setSites] = useState([]);
+  const [cultureEntries, setCultureEntries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selectedPhotosBySite, setSelectedPhotosBySite] = useState({});
@@ -18,8 +24,12 @@ export default function MySubmissions() {
     setLoading(true);
     setError("");
     try {
-      const data = await getMySites();
-      setSites(data.items || []);
+      const [sitesData, cultureData] = await Promise.all([
+        getMySites(),
+        getMyCultureEntries(),
+      ]);
+      setSites(sitesData.items || []);
+      setCultureEntries(cultureData.items || []);
     } catch (err) {
       setError(
         err.response?.data?.error ||
@@ -79,12 +89,17 @@ export default function MySubmissions() {
         <div>
           <h1 className="heritage-heading mb-1">My Submissions</h1>
           <p className="mb-0 text-muted">
-            Track the review status of heritage sites you have contributed.
+            Track the review status of heritage sites and culture entries you have contributed.
           </p>
         </div>
-        <Link to="/sites/new" className="btn heritage-btn-primary">
-          Add Site
-        </Link>
+        <div className="d-flex flex-wrap gap-2">
+          <Link to="/sites/new" className="btn heritage-btn-primary">
+            Add Site
+          </Link>
+          <Link to="/culture/new" className="btn heritage-btn-secondary">
+            Add Culture Entry
+          </Link>
+        </div>
       </div>
 
       {successMessage && (
@@ -106,17 +121,22 @@ export default function MySubmissions() {
         </div>
       )}
 
-      {!loading && !error && sites.length === 0 && (
+      {!loading && !error && sites.length === 0 && cultureEntries.length === 0 && (
         <div className="heritage-card p-5 text-center">
           <h2 className="h4 mb-2" style={{ color: "var(--deep-brown)" }}>
             No Submissions Yet
           </h2>
           <p className="mb-3">
-            You have not submitted any heritage sites yet. Share a monument, temple, or local landmark to get started.
+            You have not submitted any heritage sites or culture entries yet. Share a monument, dish, dance, folk art, or belief to get started.
           </p>
-          <Link to="/sites/new" className="btn heritage-btn-primary">
-            Add Your First Site
-          </Link>
+          <div className="d-flex flex-wrap justify-content-center gap-2">
+            <Link to="/sites/new" className="btn heritage-btn-primary">
+              Add Your First Site
+            </Link>
+            <Link to="/culture/new" className="btn heritage-btn-secondary">
+              Add Culture Entry
+            </Link>
+          </div>
         </div>
       )}
 
@@ -197,10 +217,39 @@ export default function MySubmissions() {
                             <strong>Reason:</strong> {site.reject_reason}
                           </p>
                         )}
+
+                        {site.latest_revision && (
+                          <div className="mt-2">
+                            <span
+                              className={`status-badge status-badge-${site.latest_revision.status}`}
+                              style={{ fontSize: "12px", padding: "0.15rem 0.6rem" }}
+                            >
+                              Edit {site.latest_revision.status}
+                            </span>
+                            {site.latest_revision.status === "pending" && (
+                              <span className="small text-muted ms-2">
+                                Your edited version is awaiting admin review.
+                              </span>
+                            )}
+                            {site.latest_revision.status === "rejected" &&
+                              site.latest_revision.reject_reason && (
+                                <p className="small text-danger mt-1 mb-0">
+                                  <strong>Edit rejection reason:</strong>{" "}
+                                  {site.latest_revision.reject_reason}
+                                </p>
+                              )}
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex-shrink-0">
+                    <div className="flex-shrink-0 d-flex flex-wrap gap-2">
+                      <Link
+                        to={`/sites/${site.id}/edit`}
+                        className="btn heritage-btn-primary"
+                      >
+                        Edit
+                      </Link>
                       <Link
                         to={`/sites/${site.id}`}
                         className="btn heritage-btn-secondary"
@@ -310,6 +359,112 @@ export default function MySubmissions() {
             );
           })}
         </div>
+      )}
+
+      {!loading && !error && cultureEntries.length > 0 && (
+        <section className="mt-5" aria-labelledby="my-culture-heading">
+          <h2
+            id="my-culture-heading"
+            className="h4 fw-bold mb-3"
+            style={{ color: "var(--deep-brown)" }}
+          >
+            Culture Entries ({cultureEntries.length})
+          </h2>
+          <div className="row g-3">
+            {cultureEntries.map((entry) => {
+              const coverPhoto = entry.cover_photo || null;
+              return (
+                <div className="col-12" key={`culture-${entry.id}`}>
+                  <article className="heritage-card p-4">
+                    <div className="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+                      <div className="d-flex flex-column flex-sm-row align-items-sm-start gap-3">
+                        {coverPhoto?.url && (
+                          <AuthImage
+                            url={coverPhoto.url}
+                            alt={entry.title_en}
+                            requiresAuth={
+                              entry.status !== "approved" ||
+                              coverPhoto.status !== "approved"
+                            }
+                            className="rounded-3 flex-shrink-0"
+                            style={{
+                              width: "120px",
+                              height: "90px",
+                              objectFit: "cover",
+                              border: "1px solid var(--border-gray)",
+                            }}
+                          />
+                        )}
+                        <div>
+                          <div className="d-flex flex-wrap align-items-center gap-2 mb-2">
+                            <span className={`status-badge status-badge-${entry.status}`}>
+                              {entry.status}
+                            </span>
+                            <span
+                              className="badge"
+                              style={{
+                                backgroundColor: "var(--heritage-gold)",
+                                color: "var(--deep-brown)",
+                              }}
+                            >
+                              {CULTURE_TYPE_LABELS[entry.type] || entry.type}
+                            </span>
+                            {entry.district && (
+                              <span className="badge bg-light text-dark border">
+                                {entry.district.name_en}
+                              </span>
+                            )}
+                          </div>
+
+                          <h3
+                            className="h5 fw-bold mb-1"
+                            style={{ color: "var(--deep-brown)" }}
+                          >
+                            {entry.title_en}
+                          </h3>
+
+                          {entry.title_kn && (
+                            <p className="kannada-text text-muted mb-1">
+                              {entry.title_kn}
+                            </p>
+                          )}
+
+                          <p className="mb-1 text-muted">{entry.description_en}</p>
+                          <p className="small text-muted mb-0">
+                            <strong>Source:</strong> {entry.source}
+                          </p>
+
+                          {entry.status === "rejected" && entry.reject_reason && (
+                            <p className="small text-danger mt-2 mb-0">
+                              <strong>Reason:</strong> {entry.reject_reason}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex-shrink-0 d-flex flex-wrap gap-2">
+                        {entry.status !== "approved" && (
+                          <Link
+                            to={`/culture/${entry.id}/edit`}
+                            className="btn heritage-btn-primary"
+                          >
+                            Edit
+                          </Link>
+                        )}
+                        <Link
+                          to={`/culture/${entry.id}`}
+                          className="btn heritage-btn-secondary"
+                        >
+                          View Details
+                        </Link>
+                      </div>
+                    </div>
+                  </article>
+                </div>
+              );
+            })}
+          </div>
+        </section>
       )}
     </main>
   );

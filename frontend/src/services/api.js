@@ -144,6 +144,11 @@ export async function createSite(payload) {
   return response.data;
 }
 
+export async function updateSite(siteId, payload) {
+  const response = await api.put(`/api/sites/${siteId}`, payload);
+  return response.data;
+}
+
 export async function uploadSitePhotos(siteId, files) {
   const uploaded = [];
   let lastResponse = null;
@@ -226,6 +231,29 @@ export async function rejectAdminPhoto(mediaId, reason) {
   return response.data;
 }
 
+export async function getAdminRevisions({
+  status = "pending",
+  page = 1,
+  perPage = 10,
+} = {}) {
+  const response = await api.get("/api/admin/revisions", {
+    params: { status, page, per_page: perPage },
+  });
+  return response.data;
+}
+
+export async function approveAdminRevision(revisionId) {
+  const response = await api.post(`/api/admin/revisions/${revisionId}/approve`);
+  return response.data;
+}
+
+export async function rejectAdminRevision(revisionId, reason) {
+  const response = await api.post(`/api/admin/revisions/${revisionId}/reject`, {
+    reason,
+  });
+  return response.data;
+}
+
 export async function getEvents({
   month = "",
   district = "",
@@ -268,6 +296,90 @@ export async function updateAdminEvent(eventId, payload) {
 
 export async function deleteAdminEvent(eventId) {
   const response = await api.delete(`/api/admin/events/${eventId}`);
+  return response.data;
+}
+
+export async function getCultureEntries({
+  type = "",
+  district = "",
+  q = "",
+  page = 1,
+  perPage = 9,
+} = {}) {
+  const params = { page, per_page: perPage };
+  if (type) {
+    params.type = type;
+  }
+  if (district) {
+    params.district = district;
+  }
+  const trimmedQ = String(q).trim();
+  if (trimmedQ) {
+    params.q = trimmedQ.slice(0, 100);
+  }
+  const response = await api.get("/api/culture", { params });
+  return response.data;
+}
+
+export async function getCultureById(entryId) {
+  const response = await api.get(`/api/culture/${entryId}`);
+  return response.data;
+}
+
+export async function getMyCultureEntries() {
+  const response = await api.get("/api/culture/mine");
+  return response.data;
+}
+
+export async function createCultureEntry(payload) {
+  const response = await api.post("/api/culture", payload);
+  return response.data;
+}
+
+export async function updateCultureEntry(entryId, payload) {
+  const response = await api.put(`/api/culture/${entryId}`, payload);
+  return response.data;
+}
+
+export async function uploadCulturePhoto(entryId, file) {
+  const formData = new FormData();
+  formData.append("photo", file);
+  const response = await api.post(`/api/culture/${entryId}/photo`, formData, {
+    timeout: 30000,
+  });
+  return response.data;
+}
+
+export async function deleteCulturePhoto(entryId, mediaId) {
+  const response = await api.delete(`/api/culture/${entryId}/photo/${mediaId}`);
+  return response.data;
+}
+
+export async function getAdminCultureEntries({
+  status = "pending",
+  page = 1,
+  perPage = 10,
+} = {}) {
+  const response = await api.get("/api/admin/culture", {
+    params: { status, page, per_page: perPage },
+  });
+  return response.data;
+}
+
+export async function approveAdminCulture(entryId) {
+  const response = await api.post(`/api/admin/culture/${entryId}/approve`);
+  return response.data;
+}
+
+export async function rejectAdminCulture(entryId, reason) {
+  const response = await api.post(`/api/admin/culture/${entryId}/reject`, {
+    reason,
+  });
+  return response.data;
+}
+
+export async function deleteAdminCulture(entryId) {
+  const response = await api.delete(`/api/admin/culture/${entryId}`);
   return response.data;
 }
 

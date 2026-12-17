@@ -1,24 +1,82 @@
-import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 const NAV_LINKS = [
   { to: "/", label: "Home" },
   { to: "/sites", label: "Heritage Sites" },
   { to: "/map", label: "Map" },
-  { to: "/events", label: "Events" },
   { to: "/phrasebook", label: "Phrasebook" },
   { to: "/contact", label: "Contact" },
   { to: "/about", label: "About" },
 ];
 
+const CULTURE_DROPDOWN_ITEMS = [
+  { to: "/events", label: "Festivals & Events", matchType: "events" },
+  { to: "/culture?type=food", label: "Food", matchType: "food" },
+  { to: "/culture?type=dance", label: "Dance", matchType: "dance" },
+  { to: "/culture?type=folk_art", label: "Folk arts", matchType: "folk_art" },
+  { to: "/culture?type=belief", label: "Beliefs", matchType: "belief" },
+];
+
 export default function Navbar() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const [cultureOpen, setCultureOpen] = useState(false);
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const dropdownRef = useRef(null);
+  const toggleBtnRef = useRef(null);
+
+  const currentType = new URLSearchParams(location.search).get("type");
+  const isCultureSectionActive =
+    location.pathname.startsWith("/events") ||
+    location.pathname.startsWith("/culture");
+
+  function isDropdownItemActive(item) {
+    if (item.matchType === "events") {
+      return location.pathname.startsWith("/events");
+    }
+    return (
+      location.pathname === "/culture" && currentType === item.matchType
+    );
+  }
+
+  useEffect(() => {
+    setCultureOpen(false);
+    setMenuOpen(false);
+  }, [location.pathname, location.search]);
+
+  useEffect(() => {
+    if (!cultureOpen) return undefined;
+
+    function handleOutsideClick(event) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target)
+      ) {
+        setCultureOpen(false);
+      }
+    }
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        setCultureOpen(false);
+        toggleBtnRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("mousedown", handleOutsideClick);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [cultureOpen]);
 
   function handleLogout() {
     logout();
+    setCultureOpen(false);
     setMenuOpen(false);
     navigate("/login");
   }
@@ -29,7 +87,10 @@ export default function Navbar() {
         <Link
           className="navbar-brand fw-bold text-white"
           to="/"
-          onClick={() => setMenuOpen(false)}
+          onClick={() => {
+            setCultureOpen(false);
+            setMenuOpen(false);
+          }}
         >
           Karnataka Heritage Portal
         </Link>
@@ -50,7 +111,69 @@ export default function Navbar() {
           id="mainNavbar"
         >
           <ul className="navbar-nav ms-auto align-items-xxl-center mb-2 mb-xxl-0">
-            {NAV_LINKS.map((item) => (
+            {NAV_LINKS.slice(0, 3).map((item) => (
+              <li className="nav-item" key={item.to}>
+                <Link
+                  className="nav-link text-white"
+                  to={item.to}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {item.label}
+                </Link>
+              </li>
+            ))}
+
+            <li
+              className={`nav-item dropdown${cultureOpen ? " show" : ""}`}
+              ref={dropdownRef}
+            >
+              <button
+                ref={toggleBtnRef}
+                type="button"
+                className={`nav-link dropdown-toggle btn btn-link text-decoration-none${
+                  isCultureSectionActive ? " fw-semibold" : " text-white"
+                }`}
+                style={
+                  isCultureSectionActive
+                    ? { color: "var(--heritage-gold)" }
+                    : undefined
+                }
+                aria-expanded={cultureOpen}
+                aria-haspopup="true"
+                onClick={() => setCultureOpen((prev) => !prev)}
+              >
+                Culture &amp; Food
+              </button>
+
+              <ul
+                className={`dropdown-menu heritage-dropdown-menu${
+                  cultureOpen ? " show" : ""
+                }`}
+              >
+                {CULTURE_DROPDOWN_ITEMS.map((item) => {
+                  const active = isDropdownItemActive(item);
+                  return (
+                    <li key={item.to}>
+                      <Link
+                        className={`dropdown-item${
+                          active ? " active fw-semibold" : ""
+                        }`}
+                        to={item.to}
+                        aria-current={active ? "page" : undefined}
+                        onClick={() => {
+                          setCultureOpen(false);
+                          setMenuOpen(false);
+                        }}
+                      >
+                        {item.label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+
+            {NAV_LINKS.slice(3).map((item) => (
               <li className="nav-item" key={item.to}>
                 <Link
                   className="nav-link text-white"

@@ -36,6 +36,34 @@ body {
   .heritage-navbar .nav-link {
     padding: 0.45rem 0;
   }
+
+  .heritage-navbar .heritage-dropdown-menu {
+    position: static;
+    float: none;
+    width: 100%;
+    max-width: 100%;
+    margin-top: 0.25rem;
+    margin-bottom: 0.25rem;
+    background-color: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+  }
+
+  .heritage-navbar .heritage-dropdown-menu .dropdown-item {
+    color: #ffffff;
+    white-space: normal;
+  }
+
+  .heritage-navbar .heritage-dropdown-menu .dropdown-item:hover,
+  .heritage-navbar .heritage-dropdown-menu .dropdown-item:focus {
+    background-color: rgba(217, 162, 27, 0.25);
+    color: #ffffff;
+  }
+}
+
+.heritage-navbar .heritage-dropdown-menu .dropdown-item.active,
+.heritage-navbar .heritage-dropdown-menu .dropdown-item:active {
+  background-color: var(--heritage-gold);
+  color: var(--deep-brown);
 }
 
 .heritage-card {

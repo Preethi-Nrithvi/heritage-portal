@@ -1,0 +1,22 @@
+[2026-12-12 22:41:53,186] WARNING in sites: Could not remove locked upload file C:\Users\preet\proj new\heritage-portal\backend\uploads\culture\feaf26c554024d5c80bcbf7a037e5974.png: [WinError 32] The process cannot access the file because it is being used by another process: 'C:\\Users\\preet\\proj new\\heritage-portal\\backend\\uploads\\culture\\feaf26c554024d5c80bcbf7a037e5974.png'
+
+=== Culture Module Verification Summary ===
+[PASS] No token gets 401 on create
+[PASS] Created entry is pending even if client sends approved
+[PASS] Pending entry hidden from visitors and other users
+[PASS] Visitor and other user cannot fetch pending photo
+[PASS] Path traversal attempt gets 404
+[PASS] Invalid ?type or ?district does not cause 500
+[PASS] Owner edit of pending works
+[PASS] Reject needs a reason
+[PASS] Reject with reason and owner resubmit resets to pending
+[PASS] Approve makes entry and photo public
+[PASS] Second approve returns 409
+[PASS] Owner gets 403 editing an approved entry
+[PASS] Filters by type and district work
+[PASS] Admin delete works with photo
+Total: 14/14 passed
+
+=== Cleanup ===
+Deleted rows -> culture_entries: 0, media: 0, moderation_log: 2, users: 3, files: 0
+Unremoved files (1): culture/feaf26c554024d5c80bcbf7a037e5974.png

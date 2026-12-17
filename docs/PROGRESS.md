@@ -1,6 +1,6 @@
 # Karnataka Heritage Portal — Progress Tracker
 
-> Updated: 2026-12-06 (Contact page updated with Google Form feedback; Quiz & separate Feedback page removed)
+> Updated: 2026-12-10 (Stage 1 checkpoint & P4 ticked; Contact page updated with official Karnataka Tourism & ASI contacts and Jotform feedback; About page added)
 > Source of truth for task status. Update after completing each task.
 
 ---
@@ -10,7 +10,7 @@
 - [ ] **P1.** Team kickoff and scope lock
 - [ ] **P2.** Preliminary community survey
 - [ ] **P3.** Requirements and user stories
-- [ ] **P4.** Tools, accounts and environment
+- [x] **P4.** Tools, accounts and environment
 - [ ] **P5.** Content collection plan
 - [ ] **P6.** UI wireframes and design system
 
@@ -31,9 +31,11 @@
 - [x] **Extra.** Admin delete for heritage sites (DELETE /api/admin/sites/<id> and AdminQueue UI)
 - [x] **Extra.** Photo re-approval workflow for approved sites (pending/approved/rejected media moderation, admin Photo requests queue, and migration 003)
 - [x] **Extra.** Kannada Phrasebook page (frontend-only in `frontend/src/data/phrases.js` and `frontend/src/pages/Phrasebook.jsx`; removed `phrases_bp` registration from `backend/app.py`)
-- [x] **Extra.** Contact page with placeholder contacts and embedded Google Form feedback (`frontend/src/config/links.js` and `frontend/src/pages/Contact.jsx`; removed separate Feedback page/route and Quiz page/route; Quiz is out of scope and feedback is handled via a Google Form inside the Contact page)
+- [x] **Extra.** Contact page with real contact details from the official Karnataka Tourism and ASI sites and embedded Jotform feedback form (`frontend/src/config/links.js` and `frontend/src/pages/Contact.jsx`; removed separate Feedback page/route and Quiz page/route; Quiz is out of scope and feedback is handled via an embedded Jotform inside the Contact page)
+- [x] **Extra.** About page
+- [x] **Extra.** Culture module (`culture_entries` migration 006, `/api/culture` & `/api/admin/culture` endpoints, Culture pages & form, AdminQueue & MySubmissions integration, and "Culture & Food" navbar dropdown)
 
-**Stage 1 checkpoint:** [ ] A contributor can submit a site with a photo → admin approves → it shows in search, map, and homepage. Events added by admin are visible. Screenshots taken.
+**Stage 1 checkpoint:** [x] A contributor can submit a site with a photo → admin approves → it shows in search, map, and homepage. Events added by admin are visible. Screenshots taken.
 
 ---
 

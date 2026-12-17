@@ -9,6 +9,9 @@ import Admin from "./pages/Admin";
 import AdminEvents from "./pages/AdminEvents";
 import AdminQueue from "./pages/AdminQueue";
 import Contact from "./pages/Contact";
+import Culture from "./pages/Culture";
+import CultureDetail from "./pages/CultureDetail";
+import CultureForm from "./pages/CultureForm";
 import EventDetail from "./pages/EventDetail";
 import Events from "./pages/Events";
 import Home from "./pages/Home";
@@ -34,8 +37,34 @@ export default function App() {
               <Route path="/map" element={<MapPage />} />
               <Route path="/events" element={<Events />} />
               <Route path="/events/:id" element={<EventDetail />} />
+              <Route path="/culture" element={<Culture />} />
+              <Route
+                path="/culture/new"
+                element={
+                  <ProtectedRoute>
+                    <CultureForm />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/culture/:id/edit"
+                element={
+                  <ProtectedRoute>
+                    <CultureForm />
+                  </ProtectedRoute>
+                }
+              />
+              <Route path="/culture/:id" element={<CultureDetail />} />
               <Route
                 path="/sites/new"
+                element={
+                  <ProtectedRoute>
+                    <AddSite />
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/sites/:id/edit"
                 element={
                   <ProtectedRoute>
                     <AddSite />

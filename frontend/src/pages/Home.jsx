@@ -22,6 +22,12 @@ const MODULE_LINKS = [
       "Discover upcoming cultural festivals, fairs, and heritage events.",
   },
   {
+    title: "Culture & Food",
+    to: "/culture",
+    description:
+      "Explore traditional Karnataka dishes, classical and folk dances, folk arts, and beliefs.",
+  },
+  {
     title: "Phrasebook",
     to: "/phrasebook",
     description:

@@ -3,6 +3,7 @@
 import io
 import math
 import os
+import time
 import uuid
 from collections import defaultdict
 
@@ -12,7 +13,9 @@ from PIL import Image, UnidentifiedImageError
 
 from extensions import db
 from models.media import Media
+from models.moderation_log import ModerationLog
 from models.site import Category, District, Site
+from models.site_revision import EDITABLE_SITE_FIELDS, SiteRevision
 from models.user import User
 from utils.auth import login_required
 
@@ -194,12 +197,147 @@ def _fetch_site_photos_map(site_ids, approved_only=True, include_moderation=Fals
     return photos_map
 
 
-def _serialize_site_with_photos(site, photos, list_card=False):
-    """Attach cover_photo and photos list to a serialized site dictionary."""
+def _serialize_site_with_photos(site, photos, list_card=False, latest_revision=None):
+    """Attach cover_photo, photos list, and optional owner-only revision info."""
     data = site.to_dict()
     data["cover_photo"] = photos[0] if photos else None
     data["photos"] = photos[:1] if list_card else photos
+    if latest_revision is not None:
+        data["latest_revision"] = latest_revision
     return data
+
+
+def _fetch_latest_revisions_map(site_ids):
+    """Return latest pending or rejected SiteRevision dict keyed by site_id."""
+    if not site_ids:
+        return {}
+
+    rows = (
+        SiteRevision.query.filter(SiteRevision.site_id.in_(site_ids))
+        .order_by(SiteRevision.created_at.desc(), SiteRevision.id.desc())
+        .all()
+    )
+    revisions_map = {}
+    for rev in rows:
+        if rev.site_id in revisions_map:
+            continue
+        if rev.status in ("pending", "rejected"):
+            revisions_map[rev.site_id] = rev.to_dict()
+        else:
+            revisions_map[rev.site_id] = None
+    return {k: v for k, v in revisions_map.items() if v is not None}
+
+
+def _validate_site_payload(data):
+    """Validate and normalize site fields; ignore client-sent status/owner fields."""
+    errors = {}
+
+    name_en = _clean_optional_text(data.get("name_en"))
+    name_kn = _clean_optional_text(data.get("name_kn"))
+    short_desc_en = _clean_optional_text(
+        data.get("short_desc_en")
+        if data.get("short_desc_en") is not None
+        else data.get("description_en")
+    )
+    short_desc_kn = _clean_optional_text(
+        data.get("short_desc_kn")
+        if data.get("short_desc_kn") is not None
+        else data.get("description_kn")
+    )
+    history_en = _clean_optional_text(data.get("history_en"))
+    history_kn = _clean_optional_text(data.get("history_kn"))
+    address = _clean_optional_text(data.get("address"))
+    era_or_year = _clean_optional_text(data.get("era_or_year"))
+    maps_link = _clean_optional_text(data.get("maps_link"))
+
+    raw_district = (
+        data.get("district_id")
+        if data.get("district_id") is not None
+        else data.get("district")
+    )
+    raw_category = (
+        data.get("category_id")
+        if data.get("category_id") is not None
+        else data.get("category")
+    )
+
+    if not name_en:
+        errors["name_en"] = "Site name in English is required."
+    elif len(name_en) > 200:
+        errors["name_en"] = "Site name must be 200 characters or fewer."
+
+    if name_kn and len(name_kn) > 200:
+        errors["name_kn"] = "Kannada site name must be 200 characters or fewer."
+
+    if not short_desc_en:
+        errors["description_en"] = "Description in English is required."
+
+    if era_or_year and len(era_or_year) > 100:
+        errors["era_or_year"] = "Era or year must be 100 characters or fewer."
+
+    district_id = None
+    if raw_district is None or raw_district == "":
+        errors["district"] = "District is required."
+    else:
+        try:
+            district_id = int(raw_district)
+            district = db.session.get(District, district_id)
+            if not district:
+                errors["district"] = "Selected district was not found."
+            elif district.name_en == STATEWIDE_DISTRICT_NAME:
+                errors["district"] = (
+                    f"{STATEWIDE_DISTRICT_NAME} cannot be selected for a heritage site. "
+                    "Please choose a specific district."
+                )
+        except (TypeError, ValueError):
+            errors["district"] = "District must be a valid ID."
+
+    category_id = None
+    if raw_category is None or raw_category == "":
+        errors["category"] = "Category is required."
+    else:
+        try:
+            category_id = int(raw_category)
+            if not db.session.get(Category, category_id):
+                errors["category"] = "Selected category was not found."
+        except (TypeError, ValueError):
+            errors["category"] = "Category must be a valid ID."
+
+    raw_lat = data.get("latitude")
+    raw_lng = data.get("longitude")
+    has_lat = _has_coordinate_input(raw_lat)
+    has_lng = _has_coordinate_input(raw_lng)
+
+    if has_lat != has_lng:
+        msg = "Both latitude and longitude must be provided together."
+        if not has_lat:
+            errors["latitude"] = msg
+        if not has_lng:
+            errors["longitude"] = msg
+
+    latitude = _parse_coordinate(raw_lat, -90.0, 90.0, "latitude", errors)
+    longitude = _parse_coordinate(raw_lng, -180.0, 180.0, "longitude", errors)
+
+    if errors:
+        return None, errors
+
+    validated = {
+        "name_en": name_en,
+        "name_kn": name_kn,
+        "short_desc_en": short_desc_en,
+        "short_desc_kn": short_desc_kn,
+        "history_en": history_en,
+        "history_kn": history_kn,
+        "district_id": district_id,
+        "category_id": category_id,
+        "latitude": latitude,
+        "longitude": longitude,
+        "address": address,
+        "era_or_year": era_or_year,
+        "maps_link": maps_link,
+        "is_famous": bool(data.get("is_famous", False)),
+    }
+    return validated, None
 
 
 def _extract_uploaded_files():
@@ -295,11 +433,37 @@ def _validate_and_clean_image_bytes(raw_bytes, max_bytes):
 def _remove_upload_file(rel_path):
     """Safely delete an uploaded file inside UPLOAD_FOLDER if it exists."""
     if not rel_path:
-        return
+        return False
     upload_root = os.path.realpath(current_app.config["UPLOAD_FOLDER"])
     target_path = os.path.realpath(os.path.join(upload_root, rel_path))
-    if target_path.startswith(upload_root + os.sep) and os.path.isfile(target_path):
-        os.remove(target_path)
+    if not (target_path.startswith(upload_root + os.sep) and os.path.isfile(target_path)):
+        return False
+
+    max_attempts = 5
+    for attempt in range(max_attempts):
+        try:
+            os.remove(target_path)
+            return True
+        except FileNotFoundError:
+            return True
+        except PermissionError as exc:
+            if attempt < max_attempts - 1:
+                time.sleep(0.2)
+            else:
+                current_app.logger.warning(
+                    "Could not remove locked upload file %s: %s",
+                    target_path,
+                    exc,
+                )
+                return False
+        except OSError as exc:
+            current_app.logger.warning(
+                "Could not remove upload file %s: %s",
+                target_path,
+                exc,
+            )
+            return False
+    return False
 
 
 @sites_bp.get("/districts")
@@ -325,100 +489,12 @@ def list_categories():
 def create_site():
     """Create a new heritage site submission with status forced to pending."""
     data = request.get_json(silent=True) or {}
-    errors = {}
-
-    name_en = _clean_optional_text(data.get("name_en"))
-    name_kn = _clean_optional_text(data.get("name_kn"))
-    short_desc_en = _clean_optional_text(
-        data.get("short_desc_en") if data.get("short_desc_en") is not None else data.get("description_en")
-    )
-    short_desc_kn = _clean_optional_text(
-        data.get("short_desc_kn") if data.get("short_desc_kn") is not None else data.get("description_kn")
-    )
-    history_en = _clean_optional_text(data.get("history_en"))
-    history_kn = _clean_optional_text(data.get("history_kn"))
-    address = _clean_optional_text(data.get("address"))
-    era_or_year = _clean_optional_text(data.get("era_or_year"))
-    maps_link = _clean_optional_text(data.get("maps_link"))
-
-    raw_district = data.get("district_id") if data.get("district_id") is not None else data.get("district")
-    raw_category = data.get("category_id") if data.get("category_id") is not None else data.get("category")
-
-    if not name_en:
-        errors["name_en"] = "Site name in English is required."
-    elif len(name_en) > 200:
-        errors["name_en"] = "Site name must be 200 characters or fewer."
-
-    if name_kn and len(name_kn) > 200:
-        errors["name_kn"] = "Kannada site name must be 200 characters or fewer."
-
-    if not short_desc_en:
-        errors["description_en"] = "Description in English is required."
-
-    if era_or_year and len(era_or_year) > 100:
-        errors["era_or_year"] = "Era or year must be 100 characters or fewer."
-
-    district_id = None
-    if raw_district is None or raw_district == "":
-        errors["district"] = "District is required."
-    else:
-        try:
-            district_id = int(raw_district)
-            district = db.session.get(District, district_id)
-            if not district:
-                errors["district"] = "Selected district was not found."
-            elif district.name_en == STATEWIDE_DISTRICT_NAME:
-                errors["district"] = (
-                    f"{STATEWIDE_DISTRICT_NAME} cannot be selected for a heritage site. "
-                    "Please choose a specific district."
-                )
-        except (TypeError, ValueError):
-            errors["district"] = "District must be a valid ID."
-
-    category_id = None
-    if raw_category is None or raw_category == "":
-        errors["category"] = "Category is required."
-    else:
-        try:
-            category_id = int(raw_category)
-            if not db.session.get(Category, category_id):
-                errors["category"] = "Selected category was not found."
-        except (TypeError, ValueError):
-            errors["category"] = "Category must be a valid ID."
-
-    raw_lat = data.get("latitude")
-    raw_lng = data.get("longitude")
-    has_lat = _has_coordinate_input(raw_lat)
-    has_lng = _has_coordinate_input(raw_lng)
-
-    if has_lat != has_lng:
-        msg = "Both latitude and longitude must be provided together."
-        if not has_lat:
-            errors["latitude"] = msg
-        if not has_lng:
-            errors["longitude"] = msg
-
-    latitude = _parse_coordinate(raw_lat, -90.0, 90.0, "latitude", errors)
-    longitude = _parse_coordinate(raw_lng, -180.0, 180.0, "longitude", errors)
-
+    validated, errors = _validate_site_payload(data)
     if errors:
         return jsonify({"error": "Validation failed.", "errors": errors}), 400
 
     site = Site(
-        name_en=name_en,
-        name_kn=name_kn,
-        short_desc_en=short_desc_en,
-        short_desc_kn=short_desc_kn,
-        history_en=history_en,
-        history_kn=history_kn,
-        district_id=district_id,
-        category_id=category_id,
-        latitude=latitude,
-        longitude=longitude,
-        address=address,
-        era_or_year=era_or_year,
-        maps_link=maps_link,
-        is_famous=bool(data.get("is_famous", False)),
+        **validated,
         status="pending",
         submitted_by=g.current_user.id,
     )
@@ -429,6 +505,8 @@ def create_site():
         "message": "Heritage site submitted for review.",
         "site": site.to_dict(),
     }
+    latitude = validated["latitude"]
+    longitude = validated["longitude"]
     if latitude is not None and longitude is not None and not _is_within_karnataka(latitude, longitude):
         response_body["warning"] = (
             "The selected coordinates appear to be outside Karnataka "
@@ -533,15 +611,20 @@ def list_my_sites():
         .order_by(Site.created_at.desc(), Site.id.desc())
         .all()
     )
+    site_ids = [site.id for site in sites]
     photos_map = _fetch_site_photos_map(
-        [site.id for site in sites], approved_only=False, include_moderation=True
+        site_ids, approved_only=False, include_moderation=True
     )
+    revisions_map = _fetch_latest_revisions_map(site_ids)
     return (
         jsonify(
             {
                 "items": [
                     _serialize_site_with_photos(
-                        site, photos_map.get(site.id, []), list_card=False
+                        site,
+                        photos_map.get(site.id, []),
+                        list_card=False,
+                        latest_revision=revisions_map.get(site.id),
                     )
                     for site in sites
                 ]
@@ -569,16 +652,151 @@ def get_site_detail(site_id):
         approved_only=not is_owner_or_admin,
         include_moderation=is_owner_or_admin,
     )
+    latest_revision = (
+        _fetch_latest_revisions_map([site.id]).get(site.id)
+        if is_owner_or_admin
+        else None
+    )
     return (
         jsonify(
             {
                 "site": _serialize_site_with_photos(
-                    site, photos_map.get(site.id, []), list_card=False
+                    site,
+                    photos_map.get(site.id, []),
+                    list_card=False,
+                    latest_revision=latest_revision,
                 )
             }
         ),
         200,
     )
+
+
+@sites_bp.put("/sites/<int:site_id>")
+@login_required
+def update_site(site_id):
+    """Edit a heritage site: direct for admin or pending/rejected owner, revision for approved."""
+    site = db.session.get(Site, site_id)
+    if not site:
+        return jsonify({"error": "Heritage site not found."}), 404
+
+    if not _is_site_owner_or_admin(site, g.current_user):
+        return (
+            jsonify(
+                {
+                    "error": (
+                        "Access denied. Only the site owner or an admin can "
+                        "edit this site."
+                    )
+                }
+            ),
+            403,
+        )
+
+    data = request.get_json(silent=True) or {}
+    validated, errors = _validate_site_payload(data)
+    if errors:
+        return jsonify({"error": "Validation failed.", "errors": errors}), 400
+
+    latitude = validated["latitude"]
+    longitude = validated["longitude"]
+    warning = None
+    if latitude is not None and longitude is not None and not _is_within_karnataka(latitude, longitude):
+        warning = (
+            "The selected coordinates appear to be outside Karnataka "
+            "(expected latitude 11.5 to 18.5, longitude 74.0 to 78.6)."
+        )
+
+    is_admin = g.current_user.role == "admin"
+    photos_map = _fetch_site_photos_map(
+        [site.id], approved_only=False, include_moderation=True
+    )
+
+    if is_admin:
+        try:
+            for field in EDITABLE_SITE_FIELDS:
+                setattr(site, field, validated[field])
+            log_entry = ModerationLog(
+                item_type="site",
+                item_id=site.id,
+                action="edited",
+                reason=None,
+                moderator_id=g.current_user.id,
+            )
+            db.session.add(log_entry)
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            raise
+
+        latest_revision = _fetch_latest_revisions_map([site.id]).get(site.id)
+        response_body = {
+            "message": "Heritage site updated.",
+            "pending_revision": False,
+            "site": _serialize_site_with_photos(
+                site,
+                photos_map.get(site.id, []),
+                list_card=False,
+                latest_revision=latest_revision,
+            ),
+            "moderation_log": log_entry.to_dict(),
+        }
+        if warning:
+            response_body["warning"] = warning
+        return jsonify(response_body), 200
+
+    if site.status in ("pending", "rejected"):
+        for field in EDITABLE_SITE_FIELDS:
+            setattr(site, field, validated[field])
+        site.status = "pending"
+        site.reject_reason = None
+        site.reviewed_by = None
+        db.session.commit()
+
+        response_body = {
+            "message": "Heritage site updated and submitted for review.",
+            "pending_revision": False,
+            "site": _serialize_site_with_photos(
+                site, photos_map.get(site.id, []), list_card=False
+            ),
+        }
+        if warning:
+            response_body["warning"] = warning
+        return jsonify(response_body), 200
+
+    # Approved site edited by owner: save as a single pending revision; leave live site untouched.
+    revision = SiteRevision.query.filter_by(site_id=site.id, status="pending").first()
+    if revision:
+        for field in EDITABLE_SITE_FIELDS:
+            setattr(revision, field, validated[field])
+        revision.submitted_by = g.current_user.id
+        revision.reject_reason = None
+        revision.reviewed_by = None
+    else:
+        revision = SiteRevision(
+            site_id=site.id,
+            submitted_by=g.current_user.id,
+            status="pending",
+            **validated,
+        )
+        db.session.add(revision)
+
+    db.session.commit()
+    rev_dict = revision.to_dict()
+    response_body = {
+        "message": "Your changes have been submitted for review and will appear once approved.",
+        "pending_revision": True,
+        "site": _serialize_site_with_photos(
+            site,
+            photos_map.get(site.id, []),
+            list_card=False,
+            latest_revision=rev_dict,
+        ),
+        "revision": rev_dict,
+    }
+    if warning:
+        response_body["warning"] = warning
+    return jsonify(response_body), 200
 
 
 @sites_bp.post("/sites/<int:site_id>/photos")
@@ -790,19 +1008,33 @@ def serve_uploaded_file(filename):
     if not media:
         return jsonify({"error": "File not found."}), 404
 
-    site = (
-        db.session.get(Site, media.parent_id)
-        if media.parent_type == "site"
-        else None
-    )
-    if not site:
-        return jsonify({"error": "File not found."}), 404
-
-    is_non_approved = site.status != "approved" or media.status != "approved"
-    if is_non_approved:
-        user = _get_optional_active_user()
-        if not _is_site_owner_or_admin(site, user):
+    if media.parent_type == "site":
+        site = db.session.get(Site, media.parent_id)
+        if not site:
             return jsonify({"error": "File not found."}), 404
+
+        is_non_approved = site.status != "approved" or media.status != "approved"
+        if is_non_approved:
+            user = _get_optional_active_user()
+            if not _is_site_owner_or_admin(site, user):
+                return jsonify({"error": "File not found."}), 404
+    elif media.parent_type == "culture":
+        from models.culture import CultureEntry
+
+        entry = db.session.get(CultureEntry, media.parent_id)
+        if not entry:
+            return jsonify({"error": "File not found."}), 404
+
+        is_non_approved = entry.status != "approved" or media.status != "approved"
+        if is_non_approved:
+            user = _get_optional_active_user()
+            is_culture_owner_or_admin = bool(
+                user and (user.role == "admin" or entry.submitted_by == user.id)
+            )
+            if not is_culture_owner_or_admin:
+                return jsonify({"error": "File not found."}), 404
+    else:
+        return jsonify({"error": "File not found."}), 404
 
     upload_root = os.path.realpath(current_app.config["UPLOAD_FOLDER"])
     target_path = os.path.realpath(os.path.join(upload_root, normalized))
